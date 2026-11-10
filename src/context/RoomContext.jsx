@@ -26,8 +26,13 @@ export const RoomProvider = ({ children }) => {
 
     // User Authentication State
     const [user, setUser] = useState(() => {
-        const storedUser = localStorage.getItem('webdev_playground_user');
-        return storedUser ? JSON.parse(storedUser) : null;
+        try {
+            const storedUser = localStorage.getItem('webdev_playground_user');
+            return storedUser ? JSON.parse(storedUser) : null;
+        } catch {
+            localStorage.removeItem('webdev_playground_user');
+            return null;
+        }
     });
     const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
     const [isAdmin, setIsAdmin] = useState(false);
@@ -40,6 +45,27 @@ export const RoomProvider = ({ children }) => {
         leaveRoom();
         addToast('Logged out successfully', 'info');
     };
+
+    // Verify stored JWT token on startup
+    useEffect(() => {
+        if (!user?.token) return;
+        let cancelled = false;
+        fetch(`${BASE_URL}/api/auth/me`, {
+            headers: { 'Authorization': `Bearer ${user.token}` }
+        })
+            .then((res) => {
+                if ((res.status === 401 || res.status === 403) && !cancelled) {
+                    localStorage.removeItem('webdev_playground_user');
+                    setUser(null);
+                    setIsAdmin(false);
+                }
+            })
+            .catch(() => {
+                // Network offline / server waking up - keep local state until reachable
+            });
+        return () => { cancelled = true; };
+    }, []);
+
 
     // Refs to keep track of latest values for socket listeners
     const htmlRef = useRef(html);
@@ -153,8 +179,20 @@ export const RoomProvider = ({ children }) => {
     };
 
     useEffect(() => {
-        // Initialize socket
-        socketRef.current = io(BASE_URL);
+        // Initialize socket with reconnection enabled for Render production resilience
+        socketRef.current = io(BASE_URL, {
+            reconnection: true,
+            reconnectionAttempts: 10,
+            reconnectionDelay: 1000,
+        });
+
+        socketRef.current.on('reconnect', () => {
+            if (roomIdRef.current) {
+                const usernameToUse = user ? user.username : `Guest-${Math.floor(Math.random() * 1000)}`;
+                socketRef.current.emit('join', { roomId: roomIdRef.current, username: usernameToUse });
+            }
+        });
+
 
         socketRef.current.on('code-change', ({ code, type }) => {
             isRemoteChange.current = true;
@@ -164,7 +202,7 @@ export const RoomProvider = ({ children }) => {
             setTimeout(() => { isRemoteChange.current = false; }, 0);
         });
 
-        socketRef.current.on('joined', ({ username, socketId }) => {
+        socketRef.current.on('joined', ({ socketId }) => {
             if (socketId !== socketRef.current.id) {
                 socketRef.current.emit('sync-code', {
                     socketId,
@@ -203,8 +241,9 @@ export const RoomProvider = ({ children }) => {
         const params = new URLSearchParams(window.location.search);
         const urlRoomId = params.get('room');
         if (urlRoomId) {
-            joinRoom(urlRoomId);
+            Promise.resolve().then(() => joinRoom(urlRoomId));
         }
+
 
         return () => {
             if (socketRef.current) {

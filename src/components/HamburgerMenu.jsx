@@ -7,7 +7,8 @@ import JoinModal from './JoinModal';
 import { BASE_URL } from '../api/config';
 
 const HamburgerMenu = () => {
-    const { layout, setLayout, html, css, js } = useEditor();
+    const { setLayout, html, css, js } = useEditor();
+
     const { joinRoom, createRoom, user, setIsAuthModalOpen } = useRoom();
     const [isDownloading, setIsDownloading] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);

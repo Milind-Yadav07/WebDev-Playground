@@ -1,16 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { FaExpand, FaCompress } from 'react-icons/fa';
 
 const Preview = ({ html, css, js }) => {
-    const iframeRef = useRef(null);
     const [isFullscreen, setIsFullscreen] = useState(false);
 
-    useEffect(() => {
-        const document = iframeRef.current.contentDocument;
-        const content = `
+    const srcDoc = useMemo(() => `
       <!DOCTYPE html>
       <html>
         <head>
+          <meta charset="UTF-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
           <style>${css}</style>
         </head>
@@ -25,11 +23,7 @@ const Preview = ({ html, css, js }) => {
           </script>
         </body>
       </html>
-    `;
-        document.open();
-        document.write(content);
-        document.close();
-    }, [html, css, js]);
+    `, [html, css, js]);
 
     const toggleFullscreen = () => {
         setIsFullscreen(!isFullscreen);
@@ -90,8 +84,9 @@ const Preview = ({ html, css, js }) => {
                 </button>
             </div>
             <iframe
-                ref={iframeRef}
                 title="preview"
+                srcDoc={srcDoc}
+                sandbox="allow-scripts allow-modals"
                 style={{
                     flex: 1,
                     border: 'none',
@@ -105,3 +100,4 @@ const Preview = ({ html, css, js }) => {
 };
 
 export default Preview;
+

@@ -1,10 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { FaPaperPlane, FaRobot, FaUser, FaSpinner, FaHistory, FaPlus, FaTrash } from 'react-icons/fa';
 import { useEditor } from '../context/EditorContext';
+import { useRoom } from '../context/RoomContext';
 import { BASE_URL } from '../api/config';
 
 const AIAssistant = () => {
-    const { html, setHtml, css, setCss, js, setJs, messages, setMessages, theme } = useEditor();
+    const { html, setHtml, css, setCss, js, setJs, messages, setMessages } = useEditor();
+    const { user, setIsAuthModalOpen } = useRoom();
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -14,19 +16,30 @@ const AIAssistant = () => {
 
     const API_URL = `${BASE_URL}/api/chats`;
 
-    // Load history from MongoDB on mount
+    // Load authenticated user's chat history from MongoDB when user changes
     useEffect(() => {
+        if (!user?.token) {
+            setHistory([]);
+            setCurrentChatId(null);
+            return;
+        }
         const fetchHistory = async () => {
             try {
-                const response = await fetch(API_URL);
-                const data = await response.json();
-                setHistory(data);
+                const response = await fetch(API_URL, {
+                    headers: {
+                        'Authorization': `Bearer ${user.token}`
+                    }
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    setHistory(Array.isArray(data) ? data : []);
+                }
             } catch (err) {
                 console.error("Failed to fetch history:", err);
             }
         };
         fetchHistory();
-    }, []);
+    }, [user, API_URL]);
 
     const loadHistoryChat = (chat) => {
         setMessages(chat.messages);
@@ -36,18 +49,27 @@ const AIAssistant = () => {
 
     const deleteHistoryChat = async (e, id) => {
         e.stopPropagation();
+        if (!user?.token) return;
         try {
-            await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
-            setHistory(prev => prev.filter(chat => chat._id !== id));
-            if (currentChatId === id) {
-                createNewChat();
+            const response = await fetch(`${API_URL}/${id}`, {
+                method: 'DELETE',
+                headers: {
+                    'Authorization': `Bearer ${user.token}`
+                }
+            });
+            if (response.ok) {
+                setHistory(prev => prev.filter(chat => chat._id !== id));
+                if (currentChatId === id) {
+                    createNewChat();
+                }
             }
         } catch (err) {
             console.error("Failed to delete chat:", err);
         }
     };
+
     const saveToHistory = async (msgs) => {
-        if (msgs.length <= 1) return;
+        if (msgs.length <= 1 || !user?.token) return;
         
         const userFirstMsg = msgs.find(m => m.sender === 'user')?.text || 'New Chat';
         const title = userFirstMsg.length > 30 ? userFirstMsg.substring(0, 30) + '...' : userFirstMsg;
@@ -55,13 +77,17 @@ const AIAssistant = () => {
         try {
             const response = await fetch(API_URL, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${user.token}`
+                },
                 body: JSON.stringify({
                     id: currentChatId,
                     title,
                     messages: msgs
                 })
             });
+            if (!response.ok) return;
             const savedChat = await response.json();
             
             if (!currentChatId) {
@@ -111,6 +137,11 @@ const AIAssistant = () => {
         e.preventDefault();
         if (!input.trim() || isLoading) return;
 
+        if (!user?.token) {
+            setIsAuthModalOpen(true);
+            return;
+        }
+
         const userMsgText = input;
         const userMsg = { id: Date.now(), text: userMsgText, sender: 'user' };
         const newMsgs = [...messages, userMsg];
@@ -124,7 +155,10 @@ const AIAssistant = () => {
         try {
             const response = await fetch(`${BASE_URL}/api/ai/chat`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${user.token}`
+                },
                 body: JSON.stringify({
                     messages: messages,
                     html,
@@ -134,8 +168,14 @@ const AIAssistant = () => {
                 })
             });
 
+            if (response.status === 401 || response.status === 403) {
+                setIsAuthModalOpen(true);
+                throw new Error('Your session has expired. Please sign in again.');
+            }
+
             if (!response.ok) {
-                throw new Error(`Server responded with status ${response.status}`);
+                const errPayload = await response.json().catch(() => ({}));
+                throw new Error(errPayload.error || `Server responded with status ${response.status}`);
             }
 
             const reader = response.body.getReader();
@@ -154,19 +194,21 @@ const AIAssistant = () => {
                 for (const line of lines) {
                     const trimmed = line.trim();
                     if (trimmed.startsWith('data: ')) {
+                        let data;
                         try {
-                            const data = JSON.parse(trimmed.slice(6));
-                            if (data.error) {
-                                throw new Error(data.error);
-                            }
-                            if (data.text) {
-                                fullText += data.text;
-                                setMessages(prev => prev.map(msg => 
-                                    msg.id === aiMsgId ? { ...msg, text: fullText } : msg
-                                ));
-                            }
+                            data = JSON.parse(trimmed.slice(6));
                         } catch (e) {
                             console.error("SSE chunk parse error:", e);
+                            continue;
+                        }
+                        if (data.error) {
+                            throw new Error(data.error);
+                        }
+                        if (data.text) {
+                            fullText += data.text;
+                            setMessages(prev => prev.map(msg => 
+                                msg.id === aiMsgId ? { ...msg, text: fullText } : msg
+                            ));
                         }
                     }
                 }
@@ -174,17 +216,18 @@ const AIAssistant = () => {
 
             const finalTrimmed = buffer.trim();
             if (finalTrimmed.startsWith('data: ')) {
+                let data;
                 try {
-                    const data = JSON.parse(finalTrimmed.slice(6));
-                    if (data.error) throw new Error(data.error);
-                    if (data.text) {
-                        fullText += data.text;
-                        setMessages(prev => prev.map(msg => 
-                            msg.id === aiMsgId ? { ...msg, text: fullText } : msg
-                        ));
-                    }
+                    data = JSON.parse(finalTrimmed.slice(6));
                 } catch (e) {
                     console.error("SSE final chunk parse error:", e);
+                }
+                if (data?.error) throw new Error(data.error);
+                if (data?.text) {
+                    fullText += data.text;
+                    setMessages(prev => prev.map(msg => 
+                        msg.id === aiMsgId ? { ...msg, text: fullText } : msg
+                    ));
                 }
             }
 
@@ -203,21 +246,17 @@ const AIAssistant = () => {
                 userErrorMessage = `Error: ${error.message}`;
             }
 
-            const errorMsg = { id: Date.now() + 2, text: userErrorMessage, sender: 'ai' };
-            setMessages(prev => [...prev, errorMsg]);
+            setMessages(prev => prev.map(msg =>
+                msg.id === aiMsgId ? { ...msg, text: userErrorMessage } : msg
+            ));
         } finally {
             setIsLoading(false);
         }
     };
 
 
-    const clearChat = () => {
-        if (messages.length <= 1) return;
-        createNewChat();
-    };
-
-
     return (
+
         <div className="ai-assistant-wrapper">
             {/* History Sidebar Overlay */}
             <div className={`ai-history-sidebar ${isHistoryOpen ? 'open' : ''}`}>

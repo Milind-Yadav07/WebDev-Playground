@@ -16,7 +16,10 @@ const JoinModal = ({ isOpen, onClose, onJoin }) => {
                 const url = new URL(id);
                 const roomParam = url.searchParams.get('room');
                 if (roomParam) id = roomParam;
-            } catch (e) {}
+            } catch {
+                // Input is a raw room ID rather than a full URL
+            }
+
 
             await onJoin(id);
             setIsJoining(false);
