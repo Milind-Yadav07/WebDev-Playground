@@ -42,6 +42,10 @@ coverage/
 .vite/
 .parcel-cache/
 .turbo/
+.firebase/
+.firebaserc
+firebase-debug.log*
+
 
 # OS-generated files
 .DS_Store
