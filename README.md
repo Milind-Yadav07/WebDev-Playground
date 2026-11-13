@@ -4,9 +4,11 @@ A modern, full-stack collaborative code playground built with **React**, **Node.
 
 ![WebDev Playground Screenshot](./public/readme.png)
 
-## 🔗 [Visit the Live Project ✨](https://resumeai-b0b13.web.app/)
+<br>
 
----
+## 🔗 [Visit the Live Project ✨](https://webdev-playground-945f4.web.app/)
+
+<br>
 
 ## 🛠️ Tech Stack
 
