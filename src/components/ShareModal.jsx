@@ -14,37 +14,47 @@ const ShareModal = ({ isOpen, onClose, shareUrl }) => {
     };
 
     return (
-        <div className="modal-overlay">
-            <div className="modal-content share-modal">
-                <div className="modal-header">
-                    <h2>Share Room</h2>
-                    <button className="close-btn" onClick={onClose}>
+        <div className="fixed inset-0 z-[1800] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="w-full max-w-md bg-[#1e1e2e] border border-[#34344a] rounded-2xl p-6 shadow-2xl">
+                <div className="flex items-center justify-between mb-3">
+                    <h2 className="text-lg font-bold text-white">Share Room</h2>
+                    <button
+                        onClick={onClose}
+                        className="p-1.5 text-[#b4b4c7] hover:text-white transition cursor-pointer"
+                    >
                         <FaTimes />
                     </button>
                 </div>
-                
-                <div className="modal-body">
-                    <p>Invite others to code with you in real-time by sharing this link.</p>
-                    
-                    <div className="share-input-group">
-                        <input 
-                            type="text" 
-                            value={shareUrl} 
-                            readOnly 
-                            className="share-url-input"
-                        />
-                        <button 
-                            className={`copy-btn ${copied ? 'copied' : ''}`} 
-                            onClick={handleCopy}
-                        >
-                            {copied ? <FaCheck /> : <FaCopy />}
-                            <span>{copied ? 'Copied!' : 'Copy'}</span>
-                        </button>
-                    </div>
+
+                <p className="text-xs text-[#b4b4c7] mb-4 leading-relaxed">
+                    Invite others to code with you in real-time by sharing this link.
+                </p>
+
+                <div className="flex items-center gap-2 bg-[#262638] p-1.5 rounded-xl border border-[#34344a] mb-5">
+                    <input
+                        type="text"
+                        value={shareUrl}
+                        readOnly
+                        className="flex-1 bg-transparent border-0 text-xs font-mono text-white px-2 outline-none"
+                    />
+                    <button
+                        onClick={handleCopy}
+                        className={`px-3.5 py-2 rounded-lg text-xs font-semibold text-white inline-flex items-center gap-1.5 transition cursor-pointer ${
+                            copied ? 'bg-emerald-600' : 'bg-[#A100FF] hover:bg-[#7500C0]'
+                        }`}
+                    >
+                        {copied ? <FaCheck size={11} /> : <FaCopy size={11} />}
+                        <span>{copied ? 'Copied!' : 'Copy'}</span>
+                    </button>
                 </div>
 
-                <div className="modal-footer">
-                    <button className="done-btn" onClick={onClose}>Done</button>
+                <div className="flex justify-end">
+                    <button
+                        onClick={onClose}
+                        className="px-5 py-2 rounded-xl border border-[#34344a] text-xs font-semibold text-white hover:border-[#A100FF] transition cursor-pointer"
+                    >
+                        Done
+                    </button>
                 </div>
             </div>
         </div>

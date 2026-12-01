@@ -47,13 +47,12 @@ const AuthModal = () => {
                 throw new Error(data.error || 'Authentication failed');
             }
 
-            // Save user details to Context and LocalStorage
             const userData = {
                 id: data.user.id,
                 username: data.user.username,
                 token: data.token
             };
-            
+
             localStorage.setItem('webdev_playground_user', JSON.stringify(userData));
             setUser(userData);
             addToast(isLoginTab ? 'Logged in successfully!' : 'Account registered successfully!', 'success');
@@ -66,181 +65,101 @@ const AuthModal = () => {
     };
 
     return (
-        <div className="modal-overlay" style={{ zIndex: 2000 }}>
-            <div className="modal-content auth-modal" style={{ maxWidth: '420px', padding: '1.75rem' }}>
-                <div className="modal-header" style={{ marginBottom: '1.25rem' }}>
-                    <h2 style={{ fontSize: '1.35rem', fontWeight: '700' }}>WebDev Account</h2>
-                    <button className="close-btn" onClick={handleClose}>
+        <div className="fixed inset-0 z-[2000] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="w-full max-w-md bg-[#1e1e2e] border border-[#34344a] rounded-2xl p-6 shadow-2xl">
+                <div className="flex items-center justify-between mb-4">
+                    <h2 className="text-lg font-bold text-white">WebDev Account</h2>
+                    <button
+                        onClick={handleClose}
+                        className="p-1.5 text-[#b4b4c7] hover:text-white transition cursor-pointer"
+                    >
                         <FaTimes />
                     </button>
                 </div>
 
-                <div className="auth-tabs" style={{
-                    display: 'flex',
-                    background: 'var(--editor-bg)',
-                    padding: '4px',
-                    borderRadius: '10px',
-                    marginBottom: '1.5rem',
-                    border: '1px solid var(--border-color)'
-                }}>
-                    <button 
+                {/* Tabs */}
+                <div className="flex bg-[#181824] p-1 rounded-xl mb-5 border border-[#34344a]">
+                    <button
+                        type="button"
                         onClick={() => { setIsLoginTab(true); setError(''); }}
-                        style={{
-                            flex: 1,
-                            padding: '0.6rem',
-                            border: 'none',
-                            borderRadius: '8px',
-                            background: isLoginTab ? 'var(--bg-color)' : 'transparent',
-                            color: isLoginTab ? 'var(--primary-color)' : 'var(--secondary-color)',
-                            fontWeight: '600',
-                            fontSize: '0.85rem',
-                            cursor: 'pointer',
-                            transition: 'all 0.2s',
-                            boxShadow: isLoginTab ? '0 2px 4px rgba(0,0,0,0.05)' : 'none'
-                        }}
+                        className={`flex-1 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                            isLoginTab
+                                ? 'bg-[#A100FF] text-white shadow-xs'
+                                : 'text-[#b4b4c7]'
+                        }`}
                     >
                         Sign In
                     </button>
-                    <button 
+                    <button
+                        type="button"
                         onClick={() => { setIsLoginTab(false); setError(''); }}
-                        style={{
-                            flex: 1,
-                            padding: '0.6rem',
-                            border: 'none',
-                            borderRadius: '8px',
-                            background: !isLoginTab ? 'var(--bg-color)' : 'transparent',
-                            color: !isLoginTab ? 'var(--primary-color)' : 'var(--secondary-color)',
-                            fontWeight: '600',
-                            fontSize: '0.85rem',
-                            cursor: 'pointer',
-                            transition: 'all 0.2s',
-                            boxShadow: !isLoginTab ? '0 2px 4px rgba(0,0,0,0.05)' : 'none'
-                        }}
+                        className={`flex-1 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                            !isLoginTab
+                                ? 'bg-[#A100FF] text-white shadow-xs'
+                                : 'text-[#b4b4c7]'
+                        }`}
                     >
                         Register
                     </button>
                 </div>
 
                 {error && (
-                    <div style={{
-                        padding: '0.75rem 1rem',
-                        backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                        border: '1px solid rgba(239, 68, 68, 0.2)',
-                        color: '#ef4444',
-                        borderRadius: '8px',
-                        fontSize: '0.8rem',
-                        marginBottom: '1.25rem',
-                        textAlign: 'center',
-                        fontWeight: '500'
-                    }}>
+                    <div className="p-2.5 mb-4 rounded-lg bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-medium text-center">
                         {error}
                     </div>
                 )}
 
-                <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                        <label style={{ fontSize: '0.75rem', fontWeight: '600', color: 'var(--secondary-color)' }}>Username</label>
-                        <div style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0.75rem',
-                            background: 'var(--editor-bg)',
-                            padding: '0.4rem 0.8rem',
-                            borderRadius: '10px',
-                            border: '1px solid var(--border-color)'
-                        }}>
-                            <FaUser style={{ color: 'var(--secondary-color)', fontSize: '0.85rem' }} />
-                            <input 
+                <form onSubmit={handleSubmit} className="space-y-4">
+                    <div>
+                        <label className="block text-xs font-semibold text-[#b4b4c7] mb-1.5">
+                            Username
+                        </label>
+                        <div className="flex items-center gap-2.5 bg-[#262638] px-3 py-2 rounded-xl border border-[#34344a] focus-within:border-[#A100FF]">
+                            <FaUser className="text-[#b4b4c7] text-xs" />
+                            <input
                                 type="text"
                                 placeholder="Enter username..."
                                 value={username}
                                 onChange={(e) => setUsername(e.target.value)}
                                 disabled={isLoading}
-                                style={{
-                                    flex: 1,
-                                    background: 'transparent',
-                                    border: 'none',
-                                    outline: 'none',
-                                    color: 'var(--text-color)',
-                                    fontSize: '0.9rem',
-                                    padding: '0.4rem 0'
-                                }}
+                                className="flex-1 bg-transparent border-0 outline-none text-sm text-white"
                                 autoFocus
                             />
                         </div>
                     </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginBottom: '0.5rem' }}>
-                        <label style={{ fontSize: '0.75rem', fontWeight: '600', color: 'var(--secondary-color)' }}>Password</label>
-                        <div style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0.75rem',
-                            background: 'var(--editor-bg)',
-                            padding: '0.4rem 0.8rem',
-                            borderRadius: '10px',
-                            border: '1px solid var(--border-color)'
-                        }}>
-                            <FaLock style={{ color: 'var(--secondary-color)', fontSize: '0.85rem' }} />
-                            <input 
+                    <div>
+                        <label className="block text-xs font-semibold text-[#b4b4c7] mb-1.5">
+                            Password
+                        </label>
+                        <div className="flex items-center gap-2.5 bg-[#262638] px-3 py-2 rounded-xl border border-[#34344a] focus-within:border-[#A100FF]">
+                            <FaLock className="text-[#b4b4c7] text-xs" />
+                            <input
                                 type="password"
                                 placeholder="Enter password..."
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 disabled={isLoading}
-                                style={{
-                                    flex: 1,
-                                    background: 'transparent',
-                                    border: 'none',
-                                    outline: 'none',
-                                    color: 'var(--text-color)',
-                                    fontSize: '0.9rem',
-                                    padding: '0.4rem 0'
-                                }}
+                                className="flex-1 bg-transparent border-0 outline-none text-sm text-white"
                             />
                         </div>
                     </div>
 
-                    <button 
-                        type="submit" 
+                    <button
+                        type="submit"
                         disabled={isLoading}
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '0.6rem',
-                            backgroundColor: 'var(--primary-color)',
-                            color: 'white',
-                            border: 'none',
-                            padding: '0.75rem',
-                            borderRadius: '10px',
-                            fontWeight: '600',
-                            fontSize: '0.9rem',
-                            cursor: 'pointer',
-                            transition: 'all 0.2s',
-                            marginTop: '0.5rem'
-                        }}
-                        onMouseOver={(e) => {
-                            if (!isLoading) {
-                                e.currentTarget.style.filter = 'brightness(1.1)';
-                                e.currentTarget.style.transform = 'translateY(-1px)';
-                            }
-                        }}
-                        onMouseOut={(e) => {
-                            e.currentTarget.style.filter = 'brightness(1)';
-                            e.currentTarget.style.transform = 'translateY(0)';
-                        }}
+                        className="w-full py-2.5 rounded-xl bg-[#A100FF] hover:bg-[#7500C0] disabled:opacity-60 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-[0_0_14px_rgba(161,0,255,0.4)] transition cursor-pointer"
                     >
                         {isLoading ? (
-                            <FaSpinner style={{ animation: 'spin 1s linear infinite' }} />
+                            <FaSpinner className="animate-spin" />
                         ) : isLoginTab ? (
                             <FaSignInAlt />
                         ) : (
                             <FaUserPlus />
                         )}
                         <span>
-                            {isLoading 
-                                ? (isLoginTab ? 'Signing In...' : 'Registering...') 
+                            {isLoading
+                                ? (isLoginTab ? 'Signing In...' : 'Registering...')
                                 : (isLoginTab ? 'Sign In' : 'Create Account')}
                         </span>
                     </button>

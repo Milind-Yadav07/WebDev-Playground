@@ -11,18 +11,46 @@ export const useRoom = () => {
 };
 
 export const RoomProvider = ({ children }) => {
-    const { 
-        html, setHtml, 
-        css, setCss, 
-        js, setJs 
+    const {
+        html, setHtml,
+        css, setCss,
+        js, setJs,
+        codeByLang,
+        setLanguageCode,
+        activeLanguage,
+        setActiveLanguage,
+        runCode,
+        setCompileResult,
+        setIsRunning,
+        setWebPreviewSnapshot,
+        setLastRunBy
     } = useEditor();
-    
+
+
     const { addToast } = useToast();
 
     const [roomId, setRoomId] = useState(null);
+    const [connectedUsers, setConnectedUsers] = useState([]);
+    const [isServerReady, setIsServerReady] = useState(false);
+    const [isRoomLocked, setIsRoomLocked] = useState(false);
+    const [isTogglingLock, setIsTogglingLock] = useState(false);
+
     const roomIdRef = useRef(roomId);
     const socketRef = useRef(null);
     const isRemoteChange = useRef(false);
+
+    // Track last emitted/received values so joining a room never echoes default code back
+    const lastSyncedRef = useRef({
+        html,
+        css,
+        js,
+        python: codeByLang.python,
+        c: codeByLang.c,
+        cpp: codeByLang.cpp,
+        java: codeByLang.java,
+        javascript: codeByLang.javascript,
+        activeLanguage
+    });
 
     // User Authentication State
     const [user, setUser] = useState(() => {
@@ -37,6 +65,9 @@ export const RoomProvider = ({ children }) => {
     const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
     const [isAdmin, setIsAdmin] = useState(false);
     const isAdminRef = useRef(isAdmin);
+    const isRoomLockedRef = useRef(isRoomLocked);
+
+    const isReadOnly = Boolean(roomId && isRoomLocked && !isAdmin);
 
     const logout = () => {
         localStorage.removeItem('webdev_playground_user');
@@ -66,17 +97,33 @@ export const RoomProvider = ({ children }) => {
         return () => { cancelled = true; };
     }, []);
 
-
     // Refs to keep track of latest values for socket listeners
     const htmlRef = useRef(html);
     const cssRef = useRef(css);
     const jsRef = useRef(js);
+    const codeByLangRef = useRef(codeByLang);
+    const activeLanguageRef = useRef(activeLanguage);
 
     useEffect(() => { htmlRef.current = html; }, [html]);
     useEffect(() => { cssRef.current = css; }, [css]);
     useEffect(() => { jsRef.current = js; }, [js]);
+    useEffect(() => { codeByLangRef.current = codeByLang; }, [codeByLang]);
+    useEffect(() => { activeLanguageRef.current = activeLanguage; }, [activeLanguage]);
     useEffect(() => { roomIdRef.current = roomId; }, [roomId]);
     useEffect(() => { isAdminRef.current = isAdmin; }, [isAdmin]);
+    useEffect(() => { isRoomLockedRef.current = isRoomLocked; }, [isRoomLocked]);
+
+    const applyRemoteCode = (type, code) => {
+        isRemoteChange.current = true;
+        lastSyncedRef.current[type] = code;
+        if (type === 'html') setHtml(code);
+        else if (type === 'css') setCss(code);
+        else if (type === 'js') setJs(code);
+        else if (['python', 'c', 'cpp', 'java', 'javascript'].includes(type)) {
+            setLanguageCode(type, code);
+        }
+        setTimeout(() => { isRemoteChange.current = false; }, 0);
+    };
 
     const leaveRoom = () => {
         const currentRoomId = roomIdRef.current;
@@ -85,8 +132,12 @@ export const RoomProvider = ({ children }) => {
                 socketRef.current.emit('leave', { roomId: currentRoomId });
             }
             setRoomId(null);
+            setConnectedUsers([]);
             setIsAdmin(false);
-            
+            setIsRoomLocked(false);
+            setLastRunBy(null);
+
+
             const newUrl = new URL(window.location);
             newUrl.searchParams.delete('room');
             window.history.pushState({}, '', newUrl);
@@ -100,18 +151,71 @@ export const RoomProvider = ({ children }) => {
             const data = await response.json();
 
             if (data.exists) {
+                // Restore persisted code and language from DB before activating room sync
+                isRemoteChange.current = true;
+
+                if (data.codeState && typeof data.codeState === 'object') {
+                    const cs = data.codeState;
+                    ['python', 'c', 'cpp', 'java', 'javascript'].forEach((lang) => {
+                        if (typeof cs[lang] === 'string' && cs[lang].length > 0) {
+                            lastSyncedRef.current[lang] = cs[lang];
+                            setLanguageCode(lang, cs[lang]);
+                        } else {
+                            lastSyncedRef.current[lang] = codeByLangRef.current[lang];
+                        }
+                    });
+                    if (typeof cs.html === 'string' && cs.html.length > 0) {
+                        lastSyncedRef.current.html = cs.html;
+                        setHtml(cs.html);
+                    } else {
+                        lastSyncedRef.current.html = htmlRef.current;
+                    }
+                    if (typeof cs.css === 'string' && cs.css.length > 0) {
+                        lastSyncedRef.current.css = cs.css;
+                        setCss(cs.css);
+                    } else {
+                        lastSyncedRef.current.css = cssRef.current;
+                    }
+                    if (typeof cs.js === 'string' && cs.js.length > 0) {
+                        lastSyncedRef.current.js = cs.js;
+                        setJs(cs.js);
+                    } else {
+                        lastSyncedRef.current.js = jsRef.current;
+                    }
+                } else {
+                    lastSyncedRef.current = {
+                        html: htmlRef.current,
+                        css: cssRef.current,
+                        js: jsRef.current,
+                        ...codeByLangRef.current,
+                        activeLanguage: activeLanguageRef.current
+                    };
+                }
+
+                if (data.activeLanguage) {
+                    lastSyncedRef.current.activeLanguage = data.activeLanguage;
+                    setActiveLanguage(data.activeLanguage);
+                }
+
+                const userIsAdmin = Boolean(user && user.id === data.adminId);
+                setIsAdmin(userIsAdmin);
+                setIsRoomLocked(Boolean(data.isLocked));
                 setRoomId(id);
+
+                setTimeout(() => { isRemoteChange.current = false; }, 50);
+
                 const usernameToUse = user ? user.username : `Guest-${Math.floor(Math.random() * 1000)}`;
                 socketRef.current.emit('join', { roomId: id, username: usernameToUse });
-                
-                if (user && user.id === data.adminId) {
-                    setIsAdmin(true);
-                }
 
                 const newUrl = new URL(window.location);
                 newUrl.searchParams.set('room', id);
                 window.history.pushState({}, '', newUrl);
-                addToast(`Successfully joined room ${id}`, 'success');
+                addToast(
+                    data.isLocked && !userIsAdmin
+                        ? `Joined room #${id} (View-Only mode)`
+                        : `Successfully joined room #${id}`,
+                    'success'
+                );
                 return { success: true };
             } else {
                 addToast(data.message || 'Room not found', 'error');
@@ -132,11 +236,20 @@ export const RoomProvider = ({ children }) => {
         try {
             const response = await fetch(`${BASE_URL}/api/rooms`, {
                 method: 'POST',
-                headers: { 
+                headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${user.token}`
                 },
-                body: JSON.stringify({ roomId: id })
+                body: JSON.stringify({
+                    roomId: id,
+                    activeLanguage: activeLanguageRef.current,
+                    codeState: {
+                        ...codeByLangRef.current,
+                        html: htmlRef.current,
+                        css: cssRef.current,
+                        js: jsRef.current
+                    }
+                })
             });
             if (response.ok) {
                 await joinRoom(id);
@@ -154,13 +267,45 @@ export const RoomProvider = ({ children }) => {
         }
     };
 
+    const toggleRoomLock = async () => {
+        if (!roomId || !isAdmin || !user || isTogglingLock) return;
+        setIsTogglingLock(true);
+        const nextLocked = !isRoomLocked;
+        try {
+            const response = await fetch(`${BASE_URL}/api/rooms/${roomId}/lock`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${user.token}`
+                },
+                body: JSON.stringify({ isLocked: nextLocked })
+            });
+            const data = await response.json();
+            if (response.ok) {
+                setIsRoomLocked(Boolean(data.isLocked));
+                addToast(
+                    data.isLocked
+                        ? 'Room locked: Guests are now in View-Only mode'
+                        : 'Room unlocked: Guests can now edit collaboratively',
+                    'info'
+                );
+            } else {
+                addToast(data.error || 'Failed to toggle room lock', 'error');
+            }
+        } catch {
+            addToast('Server connection error', 'error');
+        } finally {
+            setIsTogglingLock(false);
+        }
+    };
+
     const deleteRoom = async () => {
         if (!roomId || !isAdmin || !user) return;
-        
+
         try {
             const response = await fetch(`${BASE_URL}/api/rooms/${roomId}`, {
                 method: 'DELETE',
-                headers: { 
+                headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${user.token}`
                 }
@@ -179,8 +324,9 @@ export const RoomProvider = ({ children }) => {
     };
 
     useEffect(() => {
-        // Initialize socket with reconnection enabled for Render production resilience
+        // Initialize socket with JWT auth token so backend can enforce Room Admin RBAC
         socketRef.current = io(BASE_URL, {
+            auth: { token: user?.token || '' },
             reconnection: true,
             reconnectionAttempts: 10,
             reconnectionDelay: 1000,
@@ -193,32 +339,104 @@ export const RoomProvider = ({ children }) => {
             }
         });
 
+        socketRef.current.on('connect', () => {
+            setIsServerReady(true);
+        });
+
+        socketRef.current.on('disconnect', () => {
+            setIsServerReady(false);
+        });
 
         socketRef.current.on('code-change', ({ code, type }) => {
+            applyRemoteCode(type, code);
+        });
+
+        socketRef.current.on('language-change', ({ language }) => {
             isRemoteChange.current = true;
-            if (type === 'html') setHtml(code);
-            if (type === 'css') setCss(code);
-            if (type === 'js') setJs(code);
+            lastSyncedRef.current.activeLanguage = language;
+            setActiveLanguage(language);
             setTimeout(() => { isRemoteChange.current = false; }, 0);
         });
 
-        socketRef.current.on('joined', ({ socketId }) => {
+        socketRef.current.on('room-lock-changed', ({ isLocked }) => {
+            setIsRoomLocked(Boolean(isLocked));
+            if (!isAdminRef.current) {
+                addToast(
+                    isLocked
+                        ? 'Room admin enabled View-Only mode'
+                        : 'Room admin unlocked collaborative editing',
+                    'info'
+                );
+            }
+        });
+
+        socketRef.current.on('room-locked-reject', ({ message }) => {
+            setIsRoomLocked(true);
+            addToast(message || 'Room is locked by admin (View-Only mode)', 'error');
+        });
+
+        socketRef.current.on('run-started', ({ triggeredBy }) => {
+            setIsRunning(true);
+            setLastRunBy(triggeredBy || 'Collaborator');
+        });
+
+        socketRef.current.on('output-sync', ({ language, result, webSnapshot, triggeredBy }) => {
+            setIsRunning(false);
+            setLastRunBy(triggeredBy || 'Collaborator');
+            if (language === 'web' && webSnapshot) {
+                setWebPreviewSnapshot({
+                    html: webSnapshot.html ?? '',
+                    css: webSnapshot.css ?? '',
+                    js: webSnapshot.js ?? '',
+                    runId: Date.now()
+                });
+            } else if (result) {
+                setCompileResult(result);
+            }
+        });
+
+
+        socketRef.current.on('joined', ({ clients, username, socketId, isLocked }) => {
+            if (Array.isArray(clients)) {
+                setConnectedUsers(clients);
+            }
+            if (typeof isLocked === 'boolean') {
+                setIsRoomLocked(isLocked);
+            }
             if (socketId !== socketRef.current.id) {
-                socketRef.current.emit('sync-code', {
-                    socketId,
-                    code: htmlRef.current,
-                    type: 'html'
-                });
-                socketRef.current.emit('sync-code', {
-                    socketId,
-                    code: cssRef.current,
-                    type: 'css'
-                });
-                socketRef.current.emit('sync-code', {
-                    socketId,
-                    code: jsRef.current,
-                    type: 'js'
-                });
+                addToast(`${username || 'Collaborator'} joined the room`, 'info');
+                // Admin (or existing editors when unlocked) syncs live in-memory code to newcomer
+                if (isAdminRef.current || !isRoomLockedRef.current) {
+                    socketRef.current.emit('sync-code', {
+                        socketId,
+                        code: htmlRef.current,
+                        type: 'html'
+                    });
+                    socketRef.current.emit('sync-code', {
+                        socketId,
+                        code: cssRef.current,
+                        type: 'css'
+                    });
+                    socketRef.current.emit('sync-code', {
+                        socketId,
+                        code: jsRef.current,
+                        type: 'js'
+                    });
+                    Object.entries(codeByLangRef.current || {}).forEach(([lang, langCode]) => {
+                        socketRef.current.emit('sync-code', {
+                            socketId,
+                            code: langCode,
+                            type: lang
+                        });
+                    });
+                }
+            }
+        });
+
+        socketRef.current.on('disconnected', ({ socketId, username }) => {
+            setConnectedUsers((prev) => prev.filter((c) => c.socketId !== socketId));
+            if (username) {
+                addToast(`${username} left the room`, 'info');
             }
         });
 
@@ -229,6 +447,7 @@ export const RoomProvider = ({ children }) => {
             window.history.pushState({}, '', newUrl);
             setRoomId(null);
             setIsAdmin(false);
+            setIsRoomLocked(false);
         });
 
         socketRef.current.on('room-deleted', ({ message }) => {
@@ -244,37 +463,84 @@ export const RoomProvider = ({ children }) => {
             Promise.resolve().then(() => joinRoom(urlRoomId));
         }
 
-
         return () => {
             if (socketRef.current) {
                 socketRef.current.disconnect();
             }
         };
-    }, [user]); // Reconnect/sync if user signs in/out
+    }, [user]); // Reconnect with updated JWT auth if user signs in/out
 
-    // Emit changes when state updates, but only if it's NOT from a remote source
-    useEffect(() => {
-        if (roomId && !isRemoteChange.current) {
-            socketRef.current.emit('code-change', { roomId, code: html, type: 'html' });
-        }
-    }, [html, roomId]);
+    // Helper: emit local code changes only when value genuinely changed locally & user is allowed to edit
+    const emitIfLocallyChanged = (type, value) => {
+        if (!roomId || isRemoteChange.current || isReadOnly) return;
+        if (lastSyncedRef.current[type] === value) return;
+        lastSyncedRef.current[type] = value;
+        socketRef.current?.emit('code-change', { roomId, code: value, type });
+    };
 
-    useEffect(() => {
-        if (roomId && !isRemoteChange.current) {
-            socketRef.current.emit('code-change', { roomId, code: css, type: 'css' });
-        }
-    }, [css, roomId]);
+    useEffect(() => { emitIfLocallyChanged('html', html); }, [html]);
+    useEffect(() => { emitIfLocallyChanged('css', css); }, [css]);
+    useEffect(() => { emitIfLocallyChanged('js', js); }, [js]);
+    useEffect(() => { emitIfLocallyChanged('python', codeByLang.python); }, [codeByLang.python]);
+    useEffect(() => { emitIfLocallyChanged('c', codeByLang.c); }, [codeByLang.c]);
+    useEffect(() => { emitIfLocallyChanged('cpp', codeByLang.cpp); }, [codeByLang.cpp]);
+    useEffect(() => { emitIfLocallyChanged('java', codeByLang.java); }, [codeByLang.java]);
+    useEffect(() => { emitIfLocallyChanged('javascript', codeByLang.javascript); }, [codeByLang.javascript]);
 
+    // Sync active language across room participants when admin/editor switches languages
     useEffect(() => {
-        if (roomId && !isRemoteChange.current) {
-            socketRef.current.emit('code-change', { roomId, code: js, type: 'js' });
+        if (!roomId || isRemoteChange.current || isReadOnly) return;
+        if (lastSyncedRef.current.activeLanguage === activeLanguage) return;
+        lastSyncedRef.current.activeLanguage = activeLanguage;
+        socketRef.current?.emit('language-change', { roomId, language: activeLanguage });
+    }, [activeLanguage]);
+
+    // Run code and broadcast Terminal / Web Output to all room members via Socket.IO
+    const runCodeWithSync = async () => {
+        const currentRoomId = roomIdRef.current;
+        if (currentRoomId && activeLanguageRef.current !== 'web') {
+            socketRef.current?.emit('run-started', {
+                roomId: currentRoomId,
+                language: activeLanguageRef.current
+            });
         }
-    }, [js, roomId]);
+
+        const execution = await runCode();
+
+        if (currentRoomId && execution) {
+            setLastRunBy(user ? user.username : 'You');
+            socketRef.current?.emit('output-sync', {
+                roomId: currentRoomId,
+                language: execution.language,
+                result: execution.result,
+                webSnapshot: execution.webSnapshot
+            });
+        } else {
+            setLastRunBy(null);
+        }
+    };
 
     const value = {
-        roomId, joinRoom, leaveRoom, createRoom, deleteRoom, isAdmin,
-        user, setUser, logout, isAuthModalOpen, setIsAuthModalOpen
+        roomId,
+        joinRoom,
+        leaveRoom,
+        createRoom,
+        deleteRoom,
+        isAdmin,
+        isRoomLocked,
+        isReadOnly,
+        isTogglingLock,
+        toggleRoomLock,
+        runCodeWithSync,
+        user,
+        setUser,
+        logout,
+        isAuthModalOpen,
+        setIsAuthModalOpen,
+        connectedUsers,
+        isServerReady
     };
+
 
     return (
         <RoomContext.Provider value={value}>

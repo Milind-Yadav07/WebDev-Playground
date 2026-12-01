@@ -11,15 +11,19 @@ function App() {
     <EditorProvider>
       <ToastProvider>
         <RoomProvider>
-          <div className="App">
+          <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#181824] text-white">
             <Navbar />
             <Layout />
             <AuthModal />
           </div>
+
+
+
         </RoomProvider>
       </ToastProvider>
     </EditorProvider>
   )
 }
+
 
 export default App;
