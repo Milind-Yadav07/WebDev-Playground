@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import {
     FaSignOutAlt,
     FaTrash,
@@ -26,12 +27,31 @@ const Navbar = () => {
         toggleRoomLock,
         user,
         logout,
-        setIsAuthModalOpen,
         connectedUsers
     } = useRoom();
 
     const { addToast } = useToast();
     const [roomCopied, setRoomCopied] = useState(false);
+    const [confirmDeleteRoom, setConfirmDeleteRoom] = useState(false);
+    const confirmDeleteTimerRef = useRef(null);
+
+    useEffect(() => {
+        return () => {
+            if (confirmDeleteTimerRef.current) clearTimeout(confirmDeleteTimerRef.current);
+        };
+    }, []);
+
+    const handleDeleteRoomClick = () => {
+        if (!confirmDeleteRoom) {
+            setConfirmDeleteRoom(true);
+            if (confirmDeleteTimerRef.current) clearTimeout(confirmDeleteTimerRef.current);
+            confirmDeleteTimerRef.current = setTimeout(() => setConfirmDeleteRoom(false), 3000);
+            return;
+        }
+        if (confirmDeleteTimerRef.current) clearTimeout(confirmDeleteTimerRef.current);
+        setConfirmDeleteRoom(false);
+        deleteRoom();
+    };
 
     const handleCopyRoomLink = () => {
         if (!roomId) return;
@@ -127,12 +147,22 @@ const Navbar = () => {
                         {isAdmin && (
 
                             <button
-                                onClick={deleteRoom}
-                                className="inline-flex items-center gap-1 bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded text-xs font-semibold transition cursor-pointer"
-                                title="Delete Room and End Collaboration"
+                                onClick={handleDeleteRoomClick}
+                                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold transition cursor-pointer ${
+                                    confirmDeleteRoom
+                                        ? 'bg-red-700 ring-1 ring-red-400 text-white'
+                                        : 'bg-red-600 hover:bg-red-700 text-white'
+                                }`}
+                                title={
+                                    confirmDeleteRoom
+                                        ? 'Click again to permanently delete this room'
+                                        : 'Delete Room and End Collaboration'
+                                }
                             >
                                 <FaTrash size={10} />
-                                <span className="hidden lg:inline">Delete</span>
+                                <span className={confirmDeleteRoom ? 'inline' : 'hidden lg:inline'}>
+                                    {confirmDeleteRoom ? 'Confirm?' : 'Delete'}
+                                </span>
                             </button>
                         )}
 
@@ -150,12 +180,15 @@ const Navbar = () => {
                 {/* User Authentication Status */}
 
                 {user ? (
-                    <div className="flex items-center gap-1.5 bg-[#262638] border border-[#34344a] pl-1.5 pr-2 py-1 rounded-full text-xs font-semibold">
+                    <div
+                        className="flex items-center gap-1.5 bg-[#262638] border border-[#34344a] pl-1.5 pr-2 py-1 rounded-full text-xs font-semibold"
+                        title={user.email || user.username}
+                    >
                         <div className="w-5 h-5 rounded-full bg-[#A100FF] text-white flex items-center justify-center text-[11px] font-bold">
-                            {user.username?.charAt(0)?.toUpperCase() || <FaUser size={9} />}
+                            {(user.username || user.email)?.charAt(0)?.toUpperCase() || <FaUser size={9} />}
                         </div>
-                        <span className="max-w-[90px] truncate text-white hidden sm:inline">
-                            {user.username}
+                        <span className="max-w-[110px] truncate text-white hidden sm:inline">
+                            {user.username || user.email}
                         </span>
                         <button
                             onClick={logout}
@@ -166,13 +199,13 @@ const Navbar = () => {
                         </button>
                     </div>
                 ) : (
-                    <button
-                        onClick={() => setIsAuthModalOpen(true)}
-                        className="px-3.5 py-1.5 rounded-lg bg-[#A100FF] hover:bg-[#7500C0] text-white text-xs font-semibold shadow-[0_0_12px_rgba(161,0,255,0.35)] transition cursor-pointer"
-                        title="Log In / Sign Up"
+                    <Link
+                        to="/login"
+                        className="px-3.5 py-1.5 rounded-lg bg-[#A100FF] hover:bg-[#7500C0] text-white text-xs font-semibold shadow-[0_0_12px_rgba(161,0,255,0.35)] transition"
+                        title="Sign In"
                     >
                         Sign In
-                    </button>
+                    </Link>
                 )}
 
                 {/* Hamburger Menu */}

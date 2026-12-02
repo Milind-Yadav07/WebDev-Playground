@@ -1,8 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { FaCopy, FaCheck, FaTimes } from 'react-icons/fa';
 
 const ShareModal = ({ isOpen, onClose, shareUrl }) => {
     const [copied, setCopied] = useState(false);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, onClose]);
 
     if (!isOpen) return null;
 
@@ -14,12 +23,22 @@ const ShareModal = ({ isOpen, onClose, shareUrl }) => {
     };
 
     return (
-        <div className="fixed inset-0 z-[1800] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="share-modal-title"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
+            className="fixed inset-0 z-[1800] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+        >
             <div className="w-full max-w-md bg-[#1e1e2e] border border-[#34344a] rounded-2xl p-6 shadow-2xl">
                 <div className="flex items-center justify-between mb-3">
-                    <h2 className="text-lg font-bold text-white">Share Room</h2>
+                    <h2 id="share-modal-title" className="text-lg font-bold text-white">Share Room</h2>
                     <button
+                        type="button"
                         onClick={onClose}
+                        aria-label="Close share room modal"
                         className="p-1.5 text-[#b4b4c7] hover:text-white transition cursor-pointer"
                     >
                         <FaTimes />

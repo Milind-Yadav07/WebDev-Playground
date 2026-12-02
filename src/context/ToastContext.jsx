@@ -47,11 +47,12 @@ export const ToastProvider = ({ children }) => {
         <ToastContext.Provider value={{ addToast }}>
             {children}
 
-            <div className="fixed top-4 right-4 z-[9999] flex flex-col gap-2.5 max-w-sm w-[90%] pointer-events-none">
+            <div className="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2.5 max-w-sm w-[calc(100%-2rem)] sm:w-96 pointer-events-none">
                 {toasts.map((toast) => (
                     <div
                         key={toast.id}
-                        className={`pointer-events-auto flex items-start gap-3 bg-[#1e1e2e] border border-[#34344a] ${getBorderAccent(toast.type)} px-4 py-3 rounded-xl shadow-2xl text-white text-xs font-medium`}
+                        role="status"
+                        className={`toast-enter pointer-events-auto flex items-start gap-3 bg-[#1e1e2e] border border-[#34344a] ${getBorderAccent(toast.type)} px-4 py-3 rounded-xl shadow-2xl text-white text-xs font-medium`}
                     >
                         <div className="mt-0.5 text-base shrink-0">
                             {getIcon(toast.type)}
@@ -60,7 +61,9 @@ export const ToastProvider = ({ children }) => {
                             {toast.message}
                         </div>
                         <button
+                            type="button"
                             onClick={() => removeToast(toast.id)}
+                            aria-label="Dismiss notification"
                             className="text-[#b4b4c7] hover:text-white p-0.5 transition cursor-pointer shrink-0"
                         >
                             <FaTimes size={11} />

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { FaSave, FaTimes, FaSpinner, FaCopy, FaCheck, FaCode } from 'react-icons/fa';
 import { useEditor } from '../context/EditorContext';
 import { useRoom } from '../context/RoomContext';
@@ -32,6 +32,11 @@ const SaveSnippetModal = ({ isOpen, onClose }) => {
     const [savedShareUrl, setSavedShareUrl] = useState('');
     const [copied, setCopied] = useState(false);
 
+    const handleClose = useCallback(() => {
+        if (isSaving) return;
+        onClose();
+    }, [isSaving, onClose]);
+
     useEffect(() => {
         if (!isOpen) return;
         setTitle(canUpdateExisting ? activeSnippet.title : '');
@@ -39,6 +44,15 @@ const SaveSnippetModal = ({ isOpen, onClose }) => {
         setSavedShareUrl('');
         setCopied(false);
     }, [isOpen, canUpdateExisting, activeSnippet]);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') handleClose();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, handleClose]);
 
     if (!isOpen) return null;
 
@@ -88,9 +102,25 @@ const SaveSnippetModal = ({ isOpen, onClose }) => {
                 return;
             }
 
-            const data = await response.json();
+            const contentType = response.headers.get('content-type') || '';
+            let data = null;
+            if (contentType.includes('application/json')) {
+                try {
+                    data = await response.json();
+                } catch {
+                    data = null;
+                }
+            }
+
             if (!response.ok) {
-                throw new Error(data.error || 'Failed to save program');
+                const fallbackMsg = response.status >= 500
+                    ? 'Server is waking up or temporarily unavailable. Please try again.'
+                    : 'Failed to save program';
+                throw new Error(data?.error || fallbackMsg);
+            }
+
+            if (!data?.snippetId) {
+                throw new Error('Unexpected response from server. Please try again.');
             }
 
             setActiveSnippet({
@@ -106,7 +136,11 @@ const SaveSnippetModal = ({ isOpen, onClose }) => {
             setSavedShareUrl(shareUrl);
             addToast(isUpdate ? 'Program updated successfully!' : 'Program saved to cloud!', 'success');
         } catch (err) {
-            setError(err.message || 'Could not save program. Please try again.');
+            if (err instanceof TypeError) {
+                setError('Unable to reach server. Please check your connection and try again.');
+            } else {
+                setError(err.message || 'Could not save program. Please try again.');
+            }
         } finally {
             setIsSaving(false);
         }
@@ -128,11 +162,19 @@ const SaveSnippetModal = ({ isOpen, onClose }) => {
     const langLabel = languages[activeLanguage]?.name || activeLanguage.toUpperCase();
 
     return (
-        <div className="fixed inset-0 z-[1900] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="save-snippet-title"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) handleClose();
+            }}
+            className="fixed inset-0 z-[1900] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+        >
             <div className="w-full max-w-md bg-[#1e1e2e] border border-[#34344a] rounded-2xl p-6 shadow-2xl">
                 <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
-                        <h2 className="text-lg font-bold text-white">
+                        <h2 id="save-snippet-title" className="text-lg font-bold text-white">
                             {savedShareUrl ? 'Program Saved' : 'Save Program'}
                         </h2>
                         <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#A100FF]/20 text-[#e2b0ff] border border-[#A100FF]/40">
@@ -140,8 +182,11 @@ const SaveSnippetModal = ({ isOpen, onClose }) => {
                         </span>
                     </div>
                     <button
-                        onClick={onClose}
-                        className="p-1.5 text-[#b4b4c7] hover:text-white transition cursor-pointer"
+                        type="button"
+                        onClick={handleClose}
+                        disabled={isSaving}
+                        aria-label="Close save program modal"
+                        className="p-1.5 text-[#b4b4c7] hover:text-white disabled:opacity-40 transition cursor-pointer"
                     >
                         <FaTimes />
                     </button>

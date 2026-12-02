@@ -30,6 +30,7 @@ export function authenticateToken(req, res, next) {
         }
         req.user = {
             userId: String(user.userId),
+            email: user.email,
             username: user.username
         };
         next();

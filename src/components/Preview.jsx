@@ -1,26 +1,52 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FaExpand, FaCompress, FaTerminal } from 'react-icons/fa';
 import { useEditor } from '../context/EditorContext';
+import { useRoom } from '../context/RoomContext';
 
 const Preview = () => {
     const {
         activeLanguage,
         webPreviewSnapshot,
-        stdin,
-        setStdin,
         isRunning,
+        isWaitingForInput,
         compileResult,
         lastRunBy,
         clearOutput
     } = useEditor();
+    const { submitTerminalInputWithSync } = useRoom();
 
-
+    const iframeRef = useRef(null);
+    const terminalInputRef = useRef(null);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [webLogs, setWebLogs] = useState([]);
     const [showWebConsole, setShowWebConsole] = useState(false);
+    const [terminalInputByLang, setTerminalInputByLang] = useState({});
+    const terminalInput = terminalInputByLang[activeLanguage] || '';
+
+    const setTerminalInput = (val) => {
+        setTerminalInputByLang((prev) => ({ ...prev, [activeLanguage]: val }));
+    };
+
+    useEffect(() => {
+        if (isWaitingForInput) {
+            requestAnimationFrame(() => {
+                terminalInputRef.current?.focus();
+            });
+        }
+    }, [isWaitingForInput, activeLanguage, compileResult.stdout]);
+
+    const handleTerminalKeyDown = (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            const val = terminalInput;
+            setTerminalInput('');
+            submitTerminalInputWithSync(val);
+        }
+    };
 
     useEffect(() => {
         const handleMessage = (event) => {
+            if (iframeRef.current && event.source !== iframeRef.current.contentWindow) return;
             const data = event.data;
             if (!data || data.source !== 'webdev-playground-preview') return;
 
@@ -44,6 +70,9 @@ const Preview = () => {
     }, []);
 
     const srcDoc = useMemo(() => {
+        const safeCss = String(webPreviewSnapshot.css || '').replace(/<\/(style)/gi, '<\\/$1');
+        const safeJs = String(webPreviewSnapshot.js || '').replace(/<\/(script)/gi, '<\\/$1');
+
         const consoleBridge = `
           <script>
             (function() {
@@ -74,7 +103,12 @@ const Preview = () => {
                 };
               });
               window.addEventListener('error', function(e) {
-                send('error', [e.message + (e.lineno ? ' (line ' + e.lineno + ')' : '')]);
+                const msg = (e.error && e.error.message) || e.message || 'Uncaught script error';
+                send('error', [msg]);
+              });
+              window.addEventListener('unhandledrejection', function(e) {
+                const reason = e.reason instanceof Error ? (e.reason.message || String(e.reason)) : formatArg(e.reason);
+                send('error', ['Unhandled Promise Rejection: ' + reason]);
               });
             })();
           </script>
@@ -85,17 +119,13 @@ const Preview = () => {
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <style>${webPreviewSnapshot.css}</style>
+    <style>${safeCss}</style>
     ${consoleBridge}
   </head>
   <body>
-    ${webPreviewSnapshot.html}
+    ${webPreviewSnapshot.html || ''}
     <script>
-      try {
-        ${webPreviewSnapshot.js}
-      } catch (err) {
-        console.error(err && err.message ? err.message : String(err));
-      }
+${safeJs}
     </script>
   </body>
 </html>`;
@@ -104,7 +134,8 @@ const Preview = () => {
     const hasOutput =
         compileResult.stdout !== '' ||
         compileResult.stderr !== '' ||
-        compileResult.exitCode !== null;
+        compileResult.exitCode !== null ||
+        isWaitingForInput;
 
     return (
         <div
@@ -116,7 +147,12 @@ const Preview = () => {
             <div className="h-11 bg-[#181824] border-b border-[#34344a] flex items-center justify-between px-3.5 shrink-0">
                 <div className="flex items-center gap-2.5 text-sm font-semibold text-white">
                     <span>Output</span>
-                    {activeLanguage !== 'web' && compileResult.executionTimeMs !== null && (
+                    {activeLanguage !== 'web' && isWaitingForInput && (
+                        <span className="text-[11px] font-medium text-[#e2b0ff] bg-[#A100FF]/20 border border-[#A100FF]/40 px-2 py-0.5 rounded">
+                            Waiting for input — press Enter
+                        </span>
+                    )}
+                    {activeLanguage !== 'web' && !isWaitingForInput && compileResult.executionTimeMs !== null && (
                         <span className="text-[11px] font-medium text-[#e2b0ff] bg-[#A100FF]/20 border border-[#A100FF]/40 px-2 py-0.5 rounded">
                             {compileResult.executionTimeMs} ms
                         </span>
@@ -144,7 +180,10 @@ const Preview = () => {
                         </button>
                     ) : (
                         <button
-                            onClick={clearOutput}
+                            onClick={() => {
+                                setTerminalInput('');
+                                clearOutput();
+                            }}
                             className="px-3 py-1 rounded text-xs font-medium border border-[#34344a] bg-[#262638] text-[#b4b4c7] hover:border-[#A100FF] hover:text-white transition cursor-pointer"
                             title="Clear Output"
                         >
@@ -162,11 +201,18 @@ const Preview = () => {
                 </div>
             </div>
 
-            {/* Body: Programming Language Terminal OR Web Output Iframe */}
+            {/* Body: Interactive Programming Language Terminal OR Web Output Iframe */}
             {activeLanguage !== 'web' ? (
                 <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-                    <div className="flex-1 p-4 overflow-y-auto font-mono text-sm leading-relaxed text-white">
-                        {isRunning ? (
+                    <div
+                        onClick={() => {
+                            if (isWaitingForInput) terminalInputRef.current?.focus();
+                        }}
+                        className={`flex-1 p-4 overflow-y-auto font-mono text-sm leading-relaxed text-white ${
+                            isWaitingForInput ? 'cursor-text' : ''
+                        }`}
+                    >
+                        {isRunning && !compileResult.stdout ? (
                             <div className="text-[#e2b0ff] font-medium">
                                 Compiling and running code...
                             </div>
@@ -177,52 +223,60 @@ const Preview = () => {
                             </div>
                         ) : (
                             <>
-                                {compileResult.stdout && (
-                                    <pre className="m-0 whitespace-pre-wrap break-words font-mono text-white">
-                                        {compileResult.stdout}
-                                    </pre>
+                                {(compileResult.stdout !== '' || isWaitingForInput) && (
+                                    <div className="m-0 whitespace-pre-wrap break-words font-mono text-white">
+                                        <span>{compileResult.stdout}</span>
+                                        {isWaitingForInput && (
+                                            <input
+                                                ref={terminalInputRef}
+                                                type="text"
+                                                value={terminalInput}
+                                                onChange={(e) => setTerminalInput(e.target.value)}
+                                                onKeyDown={handleTerminalKeyDown}
+                                                size={Math.max(terminalInput.length + 1, 12)}
+                                                aria-label="Program input"
+                                                autoComplete="off"
+                                                spellCheck={false}
+                                                className="inline-block bg-[#262638]/80 border-b border-[#A100FF] outline-none text-[#e2b0ff] caret-[#A100FF] font-mono text-sm px-1 align-baseline max-w-full"
+                                            />
+                                        )}
+                                    </div>
+                                )}
+                                {isRunning && compileResult.stdout && (
+                                    <div className="mt-2 text-xs text-[#e2b0ff] font-medium">
+                                        Running...
+                                    </div>
                                 )}
                                 {compileResult.stderr && (
                                     <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-red-400">
                                         {compileResult.stderr}
                                     </pre>
                                 )}
-                                <div
-                                    className={`mt-5 text-xs ${
-                                        compileResult.exitCode === 0
-                                            ? 'text-[#b4b4c7]'
-                                            : 'text-red-400'
-                                    }`}
-                                >
-                                    {compileResult.exitCode === 0
-                                        ? '=== Code Execution Successful ==='
-                                        : '=== Exited with Errors ==='}
-                                </div>
+                                {!isWaitingForInput && !isRunning && compileResult.exitCode !== null && (
+                                    <div
+                                        className={`mt-5 text-xs ${
+                                            compileResult.exitCode === 0
+                                                ? 'text-[#b4b4c7]'
+                                                : 'text-red-400'
+                                        }`}
+                                    >
+                                        {compileResult.exitCode === 0
+                                            ? '=== Code Execution Successful ==='
+                                            : '=== Exited with Errors ==='}
+                                    </div>
+                                )}
                             </>
                         )}
-                    </div>
-
-                    {/* Custom Input (stdin) Box at Bottom */}
-                    <div className="border-t border-[#34344a] bg-[#181824] flex flex-col shrink-0">
-                        <div className="px-4 py-1.5 text-xs font-semibold text-[#b4b4c7] border-b border-[#34344a]">
-                            Custom Input (stdin)
-                        </div>
-                        <textarea
-                            className="w-full border-0 bg-[#222233] text-white px-4 py-2.5 font-mono text-xs resize-none outline-none placeholder:text-[#8e8ea6]"
-                            value={stdin}
-                            onChange={(e) => setStdin(e.target.value)}
-                            placeholder="Enter input values here (if your program uses input / scanf / cin / Scanner)..."
-                            rows={3}
-                        />
                     </div>
                 </div>
             ) : (
                 <div className="flex-1 flex flex-col min-h-0">
                     <iframe
+                        ref={iframeRef}
                         key={webPreviewSnapshot.runId}
                         title="preview"
                         srcDoc={srcDoc}
-                        sandbox="allow-scripts allow-modals"
+                        sandbox="allow-scripts allow-modals allow-forms"
                         className="flex-1 w-full border-0 bg-white"
                     />
                     {showWebConsole && (
@@ -245,8 +299,14 @@ const Preview = () => {
                                     webLogs.map((log) => (
                                         <div
                                             key={log.id}
-                                            className={`py-1 border-b border-[#34344a] ${
-                                                log.level === 'error' ? 'text-red-400' : 'text-white'
+                                            className={`py-1 border-b border-[#34344a] whitespace-pre-wrap break-words ${
+                                                log.level === 'error'
+                                                    ? 'text-red-400'
+                                                    : log.level === 'warn'
+                                                        ? 'text-amber-300'
+                                                        : log.level === 'info'
+                                                            ? 'text-sky-300'
+                                                            : 'text-white'
                                             }`}
                                         >
                                             {log.text}

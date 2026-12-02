@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import { BASE_URL } from '../api/config';
 
 
@@ -182,8 +182,46 @@ export const useEditor = () => {
     return useContext(EditorContext);
 };
 
+function formatInteractiveTranscript(rawStdout, inputSteps) {
+    if (!inputSteps || inputSteps.length === 0) return rawStdout;
+    let result = '';
+    let cursor = 0;
+
+    for (const step of inputSteps) {
+        const offset = Math.min(step.rawOffset, rawStdout.length);
+        if (offset > cursor) {
+            result += rawStdout.slice(cursor, offset);
+        }
+        if (rawStdout[offset] === '\n') {
+            result += `\n${step.value}\n`;
+            cursor = offset + 1;
+        } else {
+            result += `${step.value}\n`;
+            cursor = offset;
+        }
+    }
+
+    if (cursor < rawStdout.length) {
+        result += rawStdout.slice(cursor);
+    }
+    return result;
+}
+
+const EMPTY_COMPILE_RESULT = {
+    stdout: '',
+    stderr: '',
+    exitCode: null,
+    executionTimeMs: null
+};
+
 export const EditorProvider = ({ children }) => {
-    const [activeLanguage, setActiveLanguage] = useState('python');
+    const [activeLanguage, setActiveLanguageState] = useState('python');
+    const activeLanguageRef = useRef('python');
+    const runningByLangRef = useRef({});
+    const runRequestIdsRef = useRef({});
+    const runAbortControllersRef = useRef({});
+    const interactiveSessionsRef = useRef({});
+
     const [codeByLang, setCodeByLang] = useState({
         python: COMPILER_LANGUAGES.python.defaultCode,
         c: COMPILER_LANGUAGES.c.defaultCode,
@@ -203,16 +241,45 @@ export const EditorProvider = ({ children }) => {
         runId: 1
     });
 
-    // Compiler input (stdin) & execution output
-    const [stdin, setStdin] = useState('');
-    const [isRunning, setIsRunning] = useState(false);
-    const [compileResult, setCompileResult] = useState({
-        stdout: '',
-        stderr: '',
-        exitCode: null,
-        executionTimeMs: null
-    });
-    const [lastRunBy, setLastRunBy] = useState(null);
+    // Per-language interactive compiler execution state (persists when switching compilers)
+    const [runningByLang, setRunningByLang] = useState({});
+    const [waitingForInputByLang, setWaitingForInputByLang] = useState({});
+    const [resultsByLang, setResultsByLang] = useState({});
+    const [lastRunByLang, setLastRunByLang] = useState({});
+
+    const isRunning = Boolean(runningByLang[activeLanguage]);
+    const isWaitingForInput = Boolean(waitingForInputByLang[activeLanguage]);
+    const compileResult = resultsByLang[activeLanguage] || EMPTY_COMPILE_RESULT;
+    const lastRunBy = lastRunByLang[activeLanguage] || null;
+
+    const setIsRunning = useCallback((val, lang) => {
+        const targetLang = lang || activeLanguageRef.current;
+        const boolVal = Boolean(val);
+        runningByLangRef.current[targetLang] = boolVal;
+        setRunningByLang((prev) => (prev[targetLang] === boolVal ? prev : { ...prev, [targetLang]: boolVal }));
+    }, []);
+
+    const setCompileResult = useCallback((result, lang) => {
+        const targetLang = lang || activeLanguageRef.current;
+        setResultsByLang((prev) => ({ ...prev, [targetLang]: result }));
+    }, []);
+
+    const setLastRunBy = useCallback((runner, lang) => {
+        const targetLang = lang || activeLanguageRef.current;
+        setLastRunByLang((prev) => ({ ...prev, [targetLang]: runner }));
+    }, []);
+
+    const setWaitingForInput = useCallback((val, lang) => {
+        const targetLang = lang || activeLanguageRef.current;
+        const boolVal = Boolean(val);
+        setWaitingForInputByLang((prev) => (prev[targetLang] === boolVal ? prev : { ...prev, [targetLang]: boolVal }));
+    }, []);
+
+    const setActiveLanguage = useCallback((nextLang) => {
+        if (!nextLang || activeLanguageRef.current === nextLang) return;
+        activeLanguageRef.current = nextLang;
+        setActiveLanguageState(nextLang);
+    }, []);
 
 
     // Active loaded Cloud Code Snippet metadata
@@ -241,13 +308,11 @@ export const EditorProvider = ({ children }) => {
                 ...prev,
                 [snippet.language]: snippet.code ?? ''
             }));
+            interactiveSessionsRef.current[snippet.language] = null;
+            setWaitingForInput(false, snippet.language);
+            setCompileResult(EMPTY_COMPILE_RESULT, snippet.language);
+            setLastRunBy(null, snippet.language);
         }
-        setCompileResult({
-            stdout: '',
-            stderr: '',
-            exitCode: null,
-            executionTimeMs: null
-        });
         setActiveSnippet({
             snippetId: snippet.snippetId,
             title: snippet.title,
@@ -255,7 +320,7 @@ export const EditorProvider = ({ children }) => {
             userId: snippet.userId,
             authorUsername: snippet.authorUsername
         });
-    }, []);
+    }, [setActiveLanguage, setCompileResult, setLastRunBy, setWaitingForInput]);
 
     const clearActiveSnippet = useCallback(() => {
         setActiveSnippet(null);
@@ -284,14 +349,155 @@ export const EditorProvider = ({ children }) => {
     }, []);
 
     const clearOutput = useCallback(() => {
-        setCompileResult({
-            stdout: '',
-            stderr: '',
-            exitCode: null,
-            executionTimeMs: null
-        });
-        setLastRunBy(null);
-    }, []);
+        const lang = activeLanguageRef.current;
+        if (runAbortControllersRef.current[lang]) {
+            runAbortControllersRef.current[lang].abort();
+            runAbortControllersRef.current[lang] = null;
+        }
+        runRequestIdsRef.current[lang] = (runRequestIdsRef.current[lang] || 0) + 1;
+        interactiveSessionsRef.current[lang] = null;
+        setWaitingForInput(false, lang);
+        setIsRunning(false, lang);
+        setCompileResult(EMPTY_COMPILE_RESULT, lang);
+        setLastRunBy(null, lang);
+    }, [setIsRunning, setCompileResult, setLastRunBy, setWaitingForInput]);
+
+    const executeInteractiveStep = useCallback(async ({ language, code, inputSteps, preserveStdout }) => {
+        if (runAbortControllersRef.current[language]) {
+            runAbortControllersRef.current[language].abort();
+        }
+        const controller = new AbortController();
+        runAbortControllersRef.current[language] = controller;
+        const requestId = (runRequestIdsRef.current[language] || 0) + 1;
+        runRequestIdsRef.current[language] = requestId;
+
+        const stdinPayload = inputSteps.length > 0
+            ? `${inputSteps.map((s) => s.value).join('\n')}\n`
+            : '';
+
+        setWaitingForInput(false, language);
+        setIsRunning(true, language);
+
+        if (preserveStdout !== undefined) {
+            setCompileResult({
+                stdout: preserveStdout,
+                stderr: '',
+                exitCode: null,
+                executionTimeMs: null
+            }, language);
+        } else {
+            setCompileResult(EMPTY_COMPILE_RESULT, language);
+        }
+
+        let finalResult = EMPTY_COMPILE_RESULT;
+
+        try {
+            const response = await fetch(`${BASE_URL}/api/compile`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    language,
+                    code,
+                    stdin: stdinPayload,
+                    interactive: true
+                }),
+                signal: controller.signal
+            });
+
+            if (requestId !== runRequestIdsRef.current[language]) return null;
+
+            const contentType = response.headers.get('content-type') || '';
+            let data = null;
+            if (contentType.includes('application/json')) {
+                try {
+                    data = await response.json();
+                } catch {
+                    data = null;
+                }
+            }
+
+            if (requestId !== runRequestIdsRef.current[language]) return null;
+
+            if (!response.ok) {
+                interactiveSessionsRef.current[language] = null;
+                const fallbackErr = response.status >= 500
+                    ? 'Compiler server is waking up or temporarily unavailable. Please try again in a moment.'
+                    : 'Execution failed.';
+                finalResult = {
+                    stdout: '',
+                    stderr: data?.error || fallbackErr,
+                    exitCode: 1,
+                    executionTimeMs: null
+                };
+                setCompileResult(finalResult, language);
+                return { language, result: finalResult, needsInput: false };
+            }
+
+            if (!data) {
+                interactiveSessionsRef.current[language] = null;
+                finalResult = {
+                    stdout: '',
+                    stderr: 'Unexpected response from compiler server. Please try again.',
+                    exitCode: 1,
+                    executionTimeMs: null
+                };
+                setCompileResult(finalResult, language);
+                return { language, result: finalResult, needsInput: false };
+            }
+
+            const rawStdout = data.stdout || '';
+            const formattedStdout = formatInteractiveTranscript(rawStdout, inputSteps);
+
+            if (data.needsInput) {
+                interactiveSessionsRef.current[language] = {
+                    language,
+                    code,
+                    rawPromptLength: rawStdout.length,
+                    formattedPrompt: formattedStdout,
+                    inputSteps
+                };
+                finalResult = {
+                    stdout: formattedStdout,
+                    stderr: '',
+                    exitCode: null,
+                    executionTimeMs: null
+                };
+                setCompileResult(finalResult, language);
+                setWaitingForInput(true, language);
+                return { language, result: finalResult, needsInput: true };
+            }
+
+            interactiveSessionsRef.current[language] = null;
+            finalResult = {
+                stdout: formattedStdout,
+                stderr: data.stderr || '',
+                exitCode: data.exitCode ?? 0,
+                executionTimeMs: data.executionTimeMs ?? null
+            };
+            setCompileResult(finalResult, language);
+            return { language, result: finalResult, needsInput: false };
+        } catch (err) {
+            if (err?.name === 'AbortError' || requestId !== runRequestIdsRef.current[language]) {
+                return null;
+            }
+            interactiveSessionsRef.current[language] = null;
+            finalResult = {
+                stdout: '',
+                stderr: err instanceof TypeError
+                    ? 'Unable to reach compiler server. Please check your connection or try again in a moment.'
+                    : `Unable to reach compiler server (${err.message}).`,
+                exitCode: 1,
+                executionTimeMs: null
+            };
+            setCompileResult(finalResult, language);
+            return { language, result: finalResult, needsInput: false };
+        } finally {
+            if (requestId === runRequestIdsRef.current[language]) {
+                runAbortControllersRef.current[language] = null;
+                setIsRunning(false, language);
+            }
+        }
+    }, [setIsRunning, setCompileResult, setWaitingForInput]);
 
     const runCode = useCallback(async () => {
         if (activeLanguage === 'web') {
@@ -302,67 +508,40 @@ export const EditorProvider = ({ children }) => {
                 runId: Date.now()
             };
             setWebPreviewSnapshot(snapshot);
-            return { language: 'web', webSnapshot: snapshot };
+            return { language: 'web', webSnapshot: snapshot, needsInput: false };
         }
 
-        const codeToRun = codeByLang[activeLanguage] || '';
-        setIsRunning(true);
-        setCompileResult({
-            stdout: '',
-            stderr: '',
-            exitCode: null,
-            executionTimeMs: null
+        const targetLanguage = activeLanguage;
+        if (runningByLangRef.current[targetLanguage]) return null;
+
+        const codeToRun = codeByLang[targetLanguage] || '';
+        interactiveSessionsRef.current[targetLanguage] = null;
+
+        return executeInteractiveStep({
+            language: targetLanguage,
+            code: codeToRun,
+            inputSteps: []
         });
+    }, [activeLanguage, codeByLang, html, css, js, executeInteractiveStep]);
 
-        let finalResult = {
-            stdout: '',
-            stderr: '',
-            exitCode: null,
-            executionTimeMs: null
-        };
+    const submitTerminalInput = useCallback(async (inputValue) => {
+        const lang = activeLanguageRef.current;
+        const session = interactiveSessionsRef.current[lang];
+        if (!session || runningByLangRef.current[lang]) return null;
 
-        try {
-            const response = await fetch(`${BASE_URL}/api/compile`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    language: activeLanguage,
-                    code: codeToRun,
-                    stdin
-                })
-            });
+        const nextSteps = [
+            ...session.inputSteps,
+            { rawOffset: session.rawPromptLength, value: inputValue }
+        ];
+        const previewStdout = `${session.formattedPrompt}${inputValue}\n`;
 
-            const data = await response.json();
-            if (!response.ok) {
-                finalResult = {
-                    stdout: '',
-                    stderr: data.error || 'Execution failed.',
-                    exitCode: 1,
-                    executionTimeMs: null
-                };
-            } else {
-                finalResult = {
-                    stdout: data.stdout || '',
-                    stderr: data.stderr || '',
-                    exitCode: data.exitCode ?? 0,
-                    executionTimeMs: data.executionTimeMs ?? null
-                };
-            }
-            setCompileResult(finalResult);
-        } catch (err) {
-            finalResult = {
-                stdout: '',
-                stderr: `Unable to reach compiler server (${err.message}). Make sure the backend server is running.`,
-                exitCode: 1,
-                executionTimeMs: null
-            };
-            setCompileResult(finalResult);
-        } finally {
-            setIsRunning(false);
-        }
-
-        return { language: activeLanguage, result: finalResult };
-    }, [activeLanguage, codeByLang, stdin, html, css, js]);
+        return executeInteractiveStep({
+            language: session.language,
+            code: session.code,
+            inputSteps: nextSteps,
+            preserveStdout: previewStdout
+        });
+    }, [executeInteractiveStep]);
 
     const value = {
         activeLanguage,
@@ -377,9 +556,10 @@ export const EditorProvider = ({ children }) => {
         js, setJs,
         webPreviewSnapshot,
         setWebPreviewSnapshot,
-        stdin, setStdin,
         isRunning,
         setIsRunning,
+        isWaitingForInput,
+        submitTerminalInput,
         compileResult,
         setCompileResult,
         lastRunBy,

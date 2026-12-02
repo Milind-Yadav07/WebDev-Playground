@@ -171,22 +171,34 @@ const Layout = () => {
     const editorSyntaxLang = activeLanguage === 'web' ? activeWebTab : activeLanguage;
 
     const renderLanguageSidebar = () => (
-        <aside className="w-full md:w-14 h-12 md:h-full bg-[#181824] border-b md:border-b-0 md:border-r border-[#34344a] flex md:flex-col items-center justify-center md:justify-start px-2 md:px-0 md:py-3 gap-2 shrink-0 overflow-x-auto">
+        <aside className="w-full md:w-14 h-12 md:h-full bg-[#181824] border-b md:border-b-0 md:border-r border-[#34344a] flex md:flex-col items-center justify-start sm:justify-center md:justify-start px-2.5 md:px-0 md:py-3 gap-2 shrink-0 overflow-x-auto">
             {SIDEBAR_LANGUAGES.map((item) => {
                 const isActive = activeLanguage === item.id;
                 return (
-                    <button
+                    <div
                         key={item.id}
-                        onClick={() => setActiveLanguage(item.id)}
-                        className={`w-9 h-9 md:w-10 md:h-10 rounded-lg bg-[#262638] flex items-center justify-center shrink-0 transition cursor-pointer ${
-                            isActive
-                                ? 'border-2 border-[#A100FF]'
-                                : 'border border-[#34344a] hover:border-[#A100FF]/60'
-                        }`}
-                        title={`${item.label} Online Compiler`}
+                        className="relative md:w-full flex items-center justify-center shrink-0"
                     >
-                        {item.badge}
-                    </button>
+                        {isActive && (
+                            <span
+                                aria-hidden="true"
+                                className="hidden md:block absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#A100FF]"
+                            />
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setActiveLanguage(item.id)}
+                            aria-pressed={isActive}
+                            className={`w-9 h-9 md:w-10 md:h-10 rounded-lg bg-[#262638] flex items-center justify-center shrink-0 transition cursor-pointer ${
+                                isActive
+                                    ? 'border-2 border-[#A100FF]'
+                                    : 'border border-[#34344a] hover:border-[#A100FF]/60'
+                            }`}
+                            title={`${item.label} Online Compiler`}
+                        >
+                            {item.badge}
+                        </button>
+                    </div>
                 );
             })}
         </aside>
@@ -337,8 +349,12 @@ const Layout = () => {
                         ))}
                     </div>
                     <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
-                        {mobilePanel === 'editor' && renderEditorPane()}
-                        {mobilePanel === 'output' && <Preview />}
+                        <div className={mobilePanel === 'editor' ? 'flex-1 min-h-0 flex flex-col' : 'hidden'}>
+                            {renderEditorPane()}
+                        </div>
+                        <div className={mobilePanel === 'output' ? 'flex-1 min-h-0 flex flex-col' : 'hidden'}>
+                            <Preview />
+                        </div>
                     </div>
                 </div>
             ) : (

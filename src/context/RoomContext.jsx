@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import { BASE_URL } from '../api/config';
 import { useEditor } from './EditorContext';
@@ -20,6 +21,7 @@ export const RoomProvider = ({ children }) => {
         activeLanguage,
         setActiveLanguage,
         runCode,
+        submitTerminalInput,
         setCompileResult,
         setIsRunning,
         setWebPreviewSnapshot,
@@ -28,6 +30,7 @@ export const RoomProvider = ({ children }) => {
 
 
     const { addToast } = useToast();
+    const navigate = useNavigate();
 
     const [roomId, setRoomId] = useState(null);
     const [connectedUsers, setConnectedUsers] = useState([]);
@@ -62,7 +65,13 @@ export const RoomProvider = ({ children }) => {
             return null;
         }
     });
-    const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+    const setIsAuthModalOpen = useCallback((open) => {
+        if (open) {
+            navigate('/login');
+        } else {
+            navigate('/');
+        }
+    }, [navigate]);
     const [isAdmin, setIsAdmin] = useState(false);
     const isAdminRef = useRef(isAdmin);
     const isRoomLockedRef = useRef(isRoomLocked);
@@ -73,7 +82,9 @@ export const RoomProvider = ({ children }) => {
         localStorage.removeItem('webdev_playground_user');
         setUser(null);
         setIsAdmin(false);
-        leaveRoom();
+        if (roomIdRef.current) {
+            leaveRoom();
+        }
         addToast('Logged out successfully', 'info');
     };
 
@@ -85,7 +96,7 @@ export const RoomProvider = ({ children }) => {
             headers: { 'Authorization': `Bearer ${user.token}` }
         })
             .then((res) => {
-                if ((res.status === 401 || res.status === 403) && !cancelled) {
+                if ((res.status === 401 || res.status === 403 || res.status === 404) && !cancelled) {
                     localStorage.removeItem('webdev_playground_user');
                     setUser(null);
                     setIsAdmin(false);
@@ -127,22 +138,21 @@ export const RoomProvider = ({ children }) => {
 
     const leaveRoom = () => {
         const currentRoomId = roomIdRef.current;
+        if (!currentRoomId) return;
+
         if (socketRef.current) {
-            if (currentRoomId) {
-                socketRef.current.emit('leave', { roomId: currentRoomId });
-            }
-            setRoomId(null);
-            setConnectedUsers([]);
-            setIsAdmin(false);
-            setIsRoomLocked(false);
-            setLastRunBy(null);
-
-
-            const newUrl = new URL(window.location);
-            newUrl.searchParams.delete('room');
-            window.history.pushState({}, '', newUrl);
-            addToast('Left collaboration room', 'info');
+            socketRef.current.emit('leave', { roomId: currentRoomId });
         }
+        setRoomId(null);
+        setConnectedUsers([]);
+        setIsAdmin(false);
+        setIsRoomLocked(false);
+        setLastRunBy(null);
+
+        const newUrl = new URL(window.location);
+        newUrl.searchParams.delete('room');
+        window.history.pushState({}, '', newUrl);
+        addToast('Left collaboration room', 'info');
     };
 
     const joinRoom = async (id) => {
@@ -375,14 +385,14 @@ export const RoomProvider = ({ children }) => {
             addToast(message || 'Room is locked by admin (View-Only mode)', 'error');
         });
 
-        socketRef.current.on('run-started', ({ triggeredBy }) => {
-            setIsRunning(true);
-            setLastRunBy(triggeredBy || 'Collaborator');
+        socketRef.current.on('run-started', ({ language, triggeredBy }) => {
+            setIsRunning(true, language);
+            setLastRunBy(triggeredBy || 'Collaborator', language);
         });
 
         socketRef.current.on('output-sync', ({ language, result, webSnapshot, triggeredBy }) => {
-            setIsRunning(false);
-            setLastRunBy(triggeredBy || 'Collaborator');
+            setIsRunning(false, language);
+            setLastRunBy(triggeredBy || 'Collaborator', language);
             if (language === 'web' && webSnapshot) {
                 setWebPreviewSnapshot({
                     html: webSnapshot.html ?? '',
@@ -391,7 +401,7 @@ export const RoomProvider = ({ children }) => {
                     runId: Date.now()
                 });
             } else if (result) {
-                setCompileResult(result);
+                setCompileResult(result, language);
             }
         });
 
@@ -495,6 +505,21 @@ export const RoomProvider = ({ children }) => {
         socketRef.current?.emit('language-change', { roomId, language: activeLanguage });
     }, [activeLanguage]);
 
+    const broadcastExecution = (currentRoomId, execution) => {
+        if (!execution) return;
+        if (currentRoomId) {
+            setLastRunBy(user ? user.username : 'You', execution.language);
+            socketRef.current?.emit('output-sync', {
+                roomId: currentRoomId,
+                language: execution.language,
+                result: execution.result,
+                webSnapshot: execution.webSnapshot
+            });
+        } else {
+            setLastRunBy(null, execution.language);
+        }
+    };
+
     // Run code and broadcast Terminal / Web Output to all room members via Socket.IO
     const runCodeWithSync = async () => {
         const currentRoomId = roomIdRef.current;
@@ -506,18 +531,20 @@ export const RoomProvider = ({ children }) => {
         }
 
         const execution = await runCode();
+        broadcastExecution(currentRoomId, execution);
+    };
 
-        if (currentRoomId && execution) {
-            setLastRunBy(user ? user.username : 'You');
-            socketRef.current?.emit('output-sync', {
+    const submitTerminalInputWithSync = async (inputValue) => {
+        const currentRoomId = roomIdRef.current;
+        if (currentRoomId && activeLanguageRef.current !== 'web') {
+            socketRef.current?.emit('run-started', {
                 roomId: currentRoomId,
-                language: execution.language,
-                result: execution.result,
-                webSnapshot: execution.webSnapshot
+                language: activeLanguageRef.current
             });
-        } else {
-            setLastRunBy(null);
         }
+
+        const execution = await submitTerminalInput(inputValue);
+        broadcastExecution(currentRoomId, execution);
     };
 
     const value = {
@@ -532,10 +559,10 @@ export const RoomProvider = ({ children }) => {
         isTogglingLock,
         toggleRoomLock,
         runCodeWithSync,
+        submitTerminalInputWithSync,
         user,
         setUser,
         logout,
-        isAuthModalOpen,
         setIsAuthModalOpen,
         connectedUsers,
         isServerReady
