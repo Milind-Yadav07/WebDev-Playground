@@ -68,22 +68,6 @@ export async function connectDatabase() {
         `);
 
         await query(`
-            CREATE TABLE IF NOT EXISTS rooms (
-                room_id VARCHAR(32) PRIMARY KEY,
-                admin_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                is_locked BOOLEAN NOT NULL DEFAULT FALSE,
-                active_language VARCHAR(20) NOT NULL DEFAULT 'python',
-                code_state JSONB NOT NULL DEFAULT '{}'::jsonb,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-            );
-        `);
-
-        await query(`
-            CREATE INDEX IF NOT EXISTS idx_rooms_admin_id ON rooms(admin_id);
-        `);
-
-        await query(`
             CREATE TABLE IF NOT EXISTS snippets (
                 snippet_id VARCHAR(16) PRIMARY KEY,
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

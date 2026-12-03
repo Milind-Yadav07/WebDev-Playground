@@ -8,7 +8,7 @@ import {
     FaExclamationCircle
 } from 'react-icons/fa';
 import AuthLayout from './AuthLayout';
-import { useRoom } from '../context/RoomContext';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { BASE_URL } from '../api/config';
 
@@ -31,7 +31,7 @@ function getPasswordStrength(pw) {
 }
 
 const SignupPage = () => {
-    const { user, setUser } = useRoom();
+    const { user, setUser } = useAuth();
     const { addToast } = useToast();
     const navigate = useNavigate();
 
@@ -113,6 +113,7 @@ const SignupPage = () => {
                 id: data.user.id,
                 email: data.user.email || normalizedEmail,
                 username: data.user.username || normalizedEmail.split('@')[0],
+                createdAt: data.user.createdAt || null,
                 token: data.token
             };
 
@@ -303,7 +304,7 @@ const SignupPage = () => {
             </div>
 
             <p className="mt-4 text-center text-[11px] text-[#7e7e98] leading-relaxed">
-                By creating an account, you can save snippets to the cloud and host live collaborative coding rooms.
+                Create a free account to save and manage your programs in the cloud.
             </p>
         </AuthLayout>
     );

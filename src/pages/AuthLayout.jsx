@@ -13,11 +13,11 @@ const FEATURE_HIGHLIGHTS = [
     },
     {
         title: 'Cloud Code Snippets',
-        description: 'Save your programs securely to PostgreSQL and share runnable code via instant links.'
+        description: 'Save and organize your programs securely in PostgreSQL and reopen them anytime.'
     },
     {
-        title: 'Real-Time Collaboration Rooms',
-        description: 'Code together live with synced editors, shared execution output, and admin View-Only lock.'
+        title: 'Instant Zero-Setup Workspace',
+        description: 'Download your files or switch across 6 compilers with persistent output per language.'
     }
 ];
 
@@ -27,7 +27,10 @@ const AuthLayout = ({ children }) => {
     return (
         <div className="h-screen w-screen flex bg-[#05050b] overflow-hidden">
             {/* Left 50%: Dark Space Artwork + WebDev Playground Feature Highlights */}
-            <div className="hidden lg:flex lg:w-1/2 relative flex-col justify-start bg-[#05050b] overflow-hidden select-none">
+            <div
+                data-keep-dark="true"
+                className="hidden lg:flex lg:w-1/2 relative flex-col justify-start bg-[#05050b] overflow-hidden select-none"
+            >
                 <img
                     src="/auth-space-panel.jpg"
                     alt=""

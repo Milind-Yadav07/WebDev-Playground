@@ -4,9 +4,12 @@ import Navbar from './components/Navbar';
 import Layout from './components/Layout';
 import LoginPage from './pages/LoginPage';
 import SignupPage from './pages/SignupPage';
+import SavedProgramsPage from './pages/SavedProgramsPage';
+import AccountPage from './pages/AccountPage';
 import { EditorProvider } from './context/EditorContext';
 import { ToastProvider } from './context/ToastContext';
-import { RoomProvider } from './context/RoomContext';
+import { AuthProvider } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 
 const EditorPage = () => (
   <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#181824] text-white">
@@ -17,20 +20,24 @@ const EditorPage = () => (
 
 function App() {
   return (
-    <BrowserRouter>
-      <EditorProvider>
-        <ToastProvider>
-          <RoomProvider>
-            <Routes>
-              <Route path="/" element={<EditorPage />} />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/signup" element={<SignupPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </RoomProvider>
-        </ToastProvider>
-      </EditorProvider>
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <EditorProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <Routes>
+                <Route path="/" element={<EditorPage />} />
+                <Route path="/saved" element={<SavedProgramsPage />} />
+                <Route path="/account" element={<AccountPage />} />
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/signup" element={<SignupPage />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </AuthProvider>
+          </ToastProvider>
+        </EditorProvider>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }
 

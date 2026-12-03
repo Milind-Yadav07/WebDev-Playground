@@ -245,12 +245,10 @@ export const EditorProvider = ({ children }) => {
     const [runningByLang, setRunningByLang] = useState({});
     const [waitingForInputByLang, setWaitingForInputByLang] = useState({});
     const [resultsByLang, setResultsByLang] = useState({});
-    const [lastRunByLang, setLastRunByLang] = useState({});
 
     const isRunning = Boolean(runningByLang[activeLanguage]);
     const isWaitingForInput = Boolean(waitingForInputByLang[activeLanguage]);
     const compileResult = resultsByLang[activeLanguage] || EMPTY_COMPILE_RESULT;
-    const lastRunBy = lastRunByLang[activeLanguage] || null;
 
     const setIsRunning = useCallback((val, lang) => {
         const targetLang = lang || activeLanguageRef.current;
@@ -262,11 +260,6 @@ export const EditorProvider = ({ children }) => {
     const setCompileResult = useCallback((result, lang) => {
         const targetLang = lang || activeLanguageRef.current;
         setResultsByLang((prev) => ({ ...prev, [targetLang]: result }));
-    }, []);
-
-    const setLastRunBy = useCallback((runner, lang) => {
-        const targetLang = lang || activeLanguageRef.current;
-        setLastRunByLang((prev) => ({ ...prev, [targetLang]: runner }));
     }, []);
 
     const setWaitingForInput = useCallback((val, lang) => {
@@ -311,7 +304,6 @@ export const EditorProvider = ({ children }) => {
             interactiveSessionsRef.current[snippet.language] = null;
             setWaitingForInput(false, snippet.language);
             setCompileResult(EMPTY_COMPILE_RESULT, snippet.language);
-            setLastRunBy(null, snippet.language);
         }
         setActiveSnippet({
             snippetId: snippet.snippetId,
@@ -320,7 +312,7 @@ export const EditorProvider = ({ children }) => {
             userId: snippet.userId,
             authorUsername: snippet.authorUsername
         });
-    }, [setActiveLanguage, setCompileResult, setLastRunBy, setWaitingForInput]);
+    }, [setActiveLanguage, setCompileResult, setWaitingForInput]);
 
     const clearActiveSnippet = useCallback(() => {
         setActiveSnippet(null);
@@ -359,8 +351,7 @@ export const EditorProvider = ({ children }) => {
         setWaitingForInput(false, lang);
         setIsRunning(false, lang);
         setCompileResult(EMPTY_COMPILE_RESULT, lang);
-        setLastRunBy(null, lang);
-    }, [setIsRunning, setCompileResult, setLastRunBy, setWaitingForInput]);
+    }, [setIsRunning, setCompileResult, setWaitingForInput]);
 
     const executeInteractiveStep = useCallback(async ({ language, code, inputSteps, preserveStdout }) => {
         if (runAbortControllersRef.current[language]) {
@@ -562,8 +553,6 @@ export const EditorProvider = ({ children }) => {
         submitTerminalInput,
         compileResult,
         setCompileResult,
-        lastRunBy,
-        setLastRunBy,
         clearOutput,
         runCode,
         activeSnippet,

@@ -1,21 +1,17 @@
 import 'dotenv/config';
 import express from 'express';
 import http from 'http';
-import { Server } from 'socket.io';
 import cors from 'cors';
 
 import { createCorsValidator } from './config/cors.js';
 import { connectDatabase } from './config/db.js';
 import { getJwtSecret } from './middleware/authMiddleware.js';
 import authRoutes from './routes/authRoutes.js';
-import roomRoutes from './routes/roomRoutes.js';
 import snippetRoutes from './routes/snippetRoutes.js';
 import compileRoutes from './routes/compileRoutes.js';
-import { registerSocketHandlers } from './socket/socketHandler.js';
 
 // Fail fast in production if JWT_SECRET is missing
 getJwtSecret();
-
 
 const app = express();
 const corsOriginValidator = createCorsValidator();
@@ -42,23 +38,11 @@ app.get('/api/health', (req, res) => {
 
 // Modular REST API Routes
 app.use('/api/auth', authRoutes);
-app.use('/api/rooms', roomRoutes);
 app.use('/api/snippets', snippetRoutes);
 app.use('/api/compile', compileRoutes);
 
-// HTTP + Socket.IO Server
+// HTTP Server
 const server = http.createServer(app);
-const io = new Server(server, {
-    cors: {
-        origin: corsOriginValidator,
-        methods: ['GET', 'POST'],
-        credentials: true
-    }
-});
-
-// Expose Socket.IO instance to controllers (e.g., room lock & delete broadcasts)
-app.set('io', io);
-registerSocketHandlers(io);
 
 // Connect Database & Start Server
 connectDatabase();
@@ -72,4 +56,3 @@ server.on('error', (err) => {
     throw err;
 });
 server.listen(PORT, () => console.log(`Server listening on port ${PORT}`));
-

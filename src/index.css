@@ -61,6 +61,173 @@
   font-family: 'JetBrains Mono', Consolas, monospace !important;
 }
 
+/* =========================================================
+   Light Mode Theme (Default — html[data-theme="light"])
+   ========================================================= */
+html[data-theme="light"] body {
+  background-color: #ffffff;
+  color: #181824;
+}
+
+html[data-theme="light"] ::-webkit-scrollbar-track {
+  background: #f5f6fa;
+}
+
+html[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: rgba(161, 0, 255, 0.3);
+}
+
+/* CodeMirror Light Mode */
+html[data-theme="light"] .cm-editor {
+  background-color: #ffffff !important;
+  color: #181824 !important;
+}
+
+html[data-theme="light"] .cm-gutters {
+  background-color: #f8f9fc !important;
+  border-right: 1px solid #e2e6f0 !important;
+  color: #6b7280 !important;
+}
+
+html[data-theme="light"] .cm-activeLine {
+  background-color: rgba(161, 0, 255, 0.06) !important;
+}
+
+html[data-theme="light"] .cm-activeLineGutter {
+  background-color: rgba(161, 0, 255, 0.1) !important;
+  color: #7c00cc !important;
+}
+
+html[data-theme="light"] .cm-selectionBackground {
+  background-color: rgba(161, 0, 255, 0.18) !important;
+}
+
+/* Surface Backgrounds (excluding dark-locked space artwork panel) */
+html[data-theme="light"] :not([data-keep-dark="true"]):not([data-keep-dark="true"] *).bg-\[\#181824\] {
+  background-color: #ffffff;
+}
+
+html[data-theme="light"] .bg-\[\#161622\],
+html[data-theme="light"] .bg-\[\#1e1e2e\] {
+  background-color: #ffffff;
+}
+
+html[data-theme="light"] .bg-\[\#222233\] {
+  background-color: #f4f5fa;
+}
+
+html[data-theme="light"] .bg-\[\#262638\] {
+  background-color: #eaedf6;
+}
+
+html[data-theme="light"] .bg-\[\#262638\]\/80 {
+  background-color: rgba(234, 237, 246, 0.9);
+}
+
+html[data-theme="light"] .bg-\[\#26263a\]\/80 {
+  background-color: #f1f3f9;
+}
+
+html[data-theme="light"] .bg-\[\#13131f\] {
+  background-color: #f8f9fc;
+}
+
+html[data-theme="light"] .bg-\[\#181826\] {
+  background-color: #eef0f6;
+}
+
+html[data-theme="light"] .from-\[\#212134\] {
+  --tw-gradient-from: #ffffff;
+}
+
+html[data-theme="light"] .to-\[\#1a1a29\] {
+  --tw-gradient-to: #f8f9fc;
+}
+
+html[data-theme="light"] .from-\[\#13131f\] {
+  --tw-gradient-from: #f8f9fc;
+}
+
+html[data-theme="light"] .bg-\[\#34344a\] {
+  background-color: #d8dce8;
+}
+
+html[data-theme="light"] .hover\:bg-\[\#262638\]:hover {
+  background-color: #eaedf6;
+}
+
+/* Borders */
+html[data-theme="light"] .border-\[\#34344a\],
+html[data-theme="light"] .border-\[\#34344c\],
+html[data-theme="light"] .border-\[\#32324a\],
+html[data-theme="light"] .border-\[\#2d2d42\],
+html[data-theme="light"] .border-\[\#2b2b40\],
+html[data-theme="light"] .border-\[\#2a2a40\],
+html[data-theme="light"] .border-\[\#252538\] {
+  border-color: #d8dce8;
+}
+
+/* Primary & Secondary Text (preserve white on solid purple/red buttons and dark artwork panel) */
+html[data-theme="light"] .text-white:not(.bg-\[\#A100FF\]):not(.bg-red-600):not(.bg-red-700):not([data-keep-dark="true"] *) {
+  color: #181824;
+}
+
+html[data-theme="light"] .hover\:text-white:not(.bg-\[\#A100FF\]):not(.hover\:bg-\[\#A100FF\]):not(.hover\:bg-red-600):not(.hover\:bg-red-700):not([data-keep-dark="true"] *):hover {
+  color: #181824;
+}
+
+html[data-theme="light"] .text-\[\#e2e2f0\],
+html[data-theme="light"] .text-\[\#d4d4e6\] {
+  color: #1f2436;
+}
+
+html[data-theme="light"] .text-\[\#b4b4c7\]:not([data-keep-dark="true"] *),
+html[data-theme="light"] .text-\[\#bdbdd4\]:not([data-keep-dark="true"] *),
+html[data-theme="light"] .text-\[\#c4c4d8\]:not([data-keep-dark="true"] *) {
+  color: #4b5168;
+}
+
+html[data-theme="light"] .text-\[\#9e9eb3\]:not([data-keep-dark="true"] *),
+html[data-theme="light"] .text-\[\#9e9eb8\]:not([data-keep-dark="true"] *),
+html[data-theme="light"] .text-\[\#8e8ea6\]:not([data-keep-dark="true"] *),
+html[data-theme="light"] .text-\[\#8585a0\]:not([data-keep-dark="true"] *),
+html[data-theme="light"] .text-\[\#7e7e98\]:not([data-keep-dark="true"] *),
+html[data-theme="light"] .text-\[\#7a7a96\]:not([data-keep-dark="true"] *),
+html[data-theme="light"] .text-\[\#767690\]:not([data-keep-dark="true"] *) {
+  color: #646b82;
+}
+
+html[data-theme="light"] .text-\[\#e2b0ff\]:not([data-keep-dark="true"] *),
+html[data-theme="light"] .text-\[\#c86bff\]:not([data-keep-dark="true"] *) {
+  color: #7c00cc;
+}
+
+html[data-theme="light"] .hover\:text-\[\#e2b0ff\]:not([data-keep-dark="true"] *):hover,
+html[data-theme="light"] .group:hover .group-hover\:text-\[\#e2b0ff\]:not([data-keep-dark="true"] *) {
+  color: #7c00cc;
+}
+
+html[data-theme="light"] .text-red-300,
+html[data-theme="light"] .text-red-400 {
+  color: #dc2626;
+}
+
+html[data-theme="light"] .hover\:bg-red-600:hover {
+  color: #ffffff;
+}
+
+html[data-theme="light"] .text-emerald-400 {
+  color: #059669;
+}
+
+html[data-theme="light"] .text-sky-300 {
+  color: #0284c7;
+}
+
+html[data-theme="light"] .text-amber-300 {
+  color: #d97706;
+}
+
 @keyframes toastSlideIn {
   from {
     opacity: 0;

@@ -7,8 +7,10 @@ import { python } from '@codemirror/lang-python';
 import { cpp } from '@codemirror/lang-cpp';
 import { java } from '@codemirror/lang-java';
 import { oneDark } from '@codemirror/theme-one-dark';
+import { useTheme } from '../context/ThemeContext';
 
 const CodeEditor = ({ language, value, onChange, readOnly = false }) => {
+    const { theme } = useTheme();
     const getExtensions = () => {
         switch (language) {
             case 'python': return [python()];
@@ -29,7 +31,7 @@ const CodeEditor = ({ language, value, onChange, readOnly = false }) => {
                     value={value}
                     height="100%"
                     extensions={getExtensions()}
-                    theme={oneDark}
+                    theme={theme === 'light' ? 'light' : oneDark}
                     onChange={onChange}
                     readOnly={readOnly}
                     editable={!readOnly}

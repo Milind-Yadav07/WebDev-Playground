@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { FaSpinner, FaEye, FaEyeSlash } from 'react-icons/fa';
 import AuthLayout from './AuthLayout';
-import { useRoom } from '../context/RoomContext';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { BASE_URL } from '../api/config';
 
@@ -10,7 +10,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MAX_EMAIL_LENGTH = 254;
 
 const LoginPage = () => {
-    const { user, setUser } = useRoom();
+    const { user, setUser } = useAuth();
     const { addToast } = useToast();
     const navigate = useNavigate();
 
@@ -73,6 +73,7 @@ const LoginPage = () => {
                 id: data.user.id,
                 email: data.user.email || normalizedEmail,
                 username: data.user.username || normalizedEmail.split('@')[0],
+                createdAt: data.user.createdAt || null,
                 token: data.token
             };
 
@@ -182,7 +183,7 @@ const LoginPage = () => {
             </div>
 
             <p className="mt-4 text-center text-[11px] text-[#7e7e98] leading-relaxed">
-                Your saved programs and collaboration rooms sync automatically across devices.
+                Your saved programs sync automatically across devices.
             </p>
         </AuthLayout>
     );

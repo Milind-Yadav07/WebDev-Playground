@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FaExpand, FaCompress, FaTerminal } from 'react-icons/fa';
 import { useEditor } from '../context/EditorContext';
-import { useRoom } from '../context/RoomContext';
 
 const Preview = () => {
     const {
@@ -10,10 +9,9 @@ const Preview = () => {
         isRunning,
         isWaitingForInput,
         compileResult,
-        lastRunBy,
+        submitTerminalInput,
         clearOutput
     } = useEditor();
-    const { submitTerminalInputWithSync } = useRoom();
 
     const iframeRef = useRef(null);
     const terminalInputRef = useRef(null);
@@ -40,7 +38,7 @@ const Preview = () => {
             e.preventDefault();
             const val = terminalInput;
             setTerminalInput('');
-            submitTerminalInputWithSync(val);
+            submitTerminalInput(val);
         }
     };
 
@@ -155,11 +153,6 @@ ${safeJs}
                     {activeLanguage !== 'web' && !isWaitingForInput && compileResult.executionTimeMs !== null && (
                         <span className="text-[11px] font-medium text-[#e2b0ff] bg-[#A100FF]/20 border border-[#A100FF]/40 px-2 py-0.5 rounded">
                             {compileResult.executionTimeMs} ms
-                        </span>
-                    )}
-                    {lastRunBy && (
-                        <span className="text-[11px] font-medium text-[#b4b4c7] bg-[#262638] border border-[#34344a] px-2 py-0.5 rounded">
-                            Run by {lastRunBy}
                         </span>
                     )}
                 </div>

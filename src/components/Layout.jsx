@@ -4,7 +4,7 @@ import Preview from './Preview';
 import ErrorBoundary from './ErrorBoundary';
 import SaveSnippetModal from './SaveSnippetModal';
 import { useEditor } from '../context/EditorContext';
-import { useRoom } from '../context/RoomContext';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { BASE_URL } from '../api/config';
 import {
@@ -19,9 +19,7 @@ import {
     FaCode,
     FaTerminal,
     FaSave,
-    FaShareAlt,
-    FaTimes,
-    FaLock
+    FaTimes
 } from 'react-icons/fa';
 
 
@@ -69,11 +67,12 @@ const Layout = () => {
         css, setCss,
         js, setJs,
         isRunning,
+        runCode,
         activeSnippet,
         loadSnippet,
         clearActiveSnippet
     } = useEditor();
-    const { user, setIsAuthModalOpen, isReadOnly, runCodeWithSync } = useRoom();
+    const { user, openLogin } = useAuth();
 
     const { addToast } = useToast();
 
@@ -145,22 +144,15 @@ const Layout = () => {
 
     const handleSaveClick = () => {
         if (!user) {
-            setIsAuthModalOpen(true);
+            openLogin();
             addToast('Please sign in to save your programs.', 'info');
             return;
         }
         setIsSaveModalOpen(true);
     };
 
-    const handleShareActiveSnippet = () => {
-        if (!activeSnippet) return;
-        const shareUrl = `${window.location.origin}${window.location.pathname}?snippet=${activeSnippet.snippetId}`;
-        navigator.clipboard.writeText(shareUrl);
-        addToast('Shareable program link copied to clipboard!', 'success');
-    };
-
     const handleRunClick = () => {
-        runCodeWithSync();
+        runCode();
         if (isMobile) {
             setMobilePanel('output');
         }
@@ -236,31 +228,13 @@ const Layout = () => {
                         })
                     )}
 
-                    {/* Read-Only Room Indicator for Guests */}
-                    {isReadOnly && (
-                        <div
-                            className="inline-flex items-center gap-1.5 px-2.5 my-1.5 ml-2.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-xs font-semibold text-amber-300 shrink-0"
-                            title="Room admin has locked editing. You can watch changes and run code."
-                        >
-                            <FaLock size={10} />
-                            <span className="hidden sm:inline">View-Only Mode</span>
-                        </div>
-                    )}
-
                     {/* Loaded Cloud Snippet Indicator */}
-                    {!isReadOnly && activeSnippet && activeSnippet.language === activeLanguage && (
+                    {activeSnippet && activeSnippet.language === activeLanguage && (
 
                         <div className="hidden lg:inline-flex items-center gap-1.5 px-2.5 my-1.5 ml-2.5 rounded-md bg-[#262638] border border-[#34344a] text-xs text-[#e2b0ff] max-w-[200px]">
                             <span className="truncate font-medium" title={activeSnippet.title}>
                                 {activeSnippet.title}
                             </span>
-                            <button
-                                onClick={handleShareActiveSnippet}
-                                className="text-[#b4b4c7] hover:text-white transition cursor-pointer shrink-0"
-                                title="Copy Shareable Link"
-                            >
-                                <FaShareAlt size={10} />
-                            </button>
                             <button
                                 onClick={clearActiveSnippet}
                                 className="text-[#b4b4c7] hover:text-red-400 transition cursor-pointer shrink-0"
@@ -317,7 +291,6 @@ const Layout = () => {
                         language={editorSyntaxLang}
                         value={getActiveEditorValue()}
                         onChange={handleEditorChange}
-                        readOnly={isReadOnly}
                     />
                 </ErrorBoundary>
             </div>
