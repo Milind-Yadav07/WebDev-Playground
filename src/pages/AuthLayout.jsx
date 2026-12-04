@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
-import { FaArrowLeft, FaCheck, FaChevronUp, FaChevronDown } from 'react-icons/fa';
+import { FaArrowLeft } from 'react-icons/fa';
 
 const FEATURE_HIGHLIGHTS = [
     {
@@ -22,8 +22,6 @@ const FEATURE_HIGHLIGHTS = [
 ];
 
 const AuthLayout = ({ children }) => {
-    const [showFeatures, setShowFeatures] = useState(true);
-
     return (
         <div className="h-screen w-screen flex bg-[#05050b] overflow-hidden">
             {/* Left 50%: Dark Space Artwork + WebDev Playground Feature Highlights */}
@@ -56,32 +54,18 @@ const AuthLayout = ({ children }) => {
                         Explore WebDev Playground&apos;s core features for students and developers.
                     </p>
 
-                    <button
-                        type="button"
-                        onClick={() => setShowFeatures((prev) => !prev)}
-                        className="mt-5 inline-flex items-center gap-2 text-xs font-semibold text-white hover:text-[#e2b0ff] transition cursor-pointer"
-                    >
-                        <span>See what&apos;s included</span>
-                        {showFeatures ? <FaChevronUp size={10} /> : <FaChevronDown size={10} />}
-                    </button>
-
-                    {showFeatures && (
-                        <ul className="mt-4 space-y-3.5">
-                            {FEATURE_HIGHLIGHTS.map((item) => (
-                                <li key={item.title} className="flex items-start gap-2.5">
-                                    <FaCheck size={11} className="text-[#c86bff] mt-1 shrink-0" />
-                                    <div>
-                                        <p className="text-[13px] font-semibold text-white leading-snug">
-                                            {item.title}
-                                        </p>
-                                        <p className="text-xs text-[#a9a9c2] leading-relaxed mt-0.5">
-                                            {item.description}
-                                        </p>
-                                    </div>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
+                    <ul className="mt-6 space-y-3.5">
+                        {FEATURE_HIGHLIGHTS.map((item) => (
+                            <li key={item.title}>
+                                <p className="text-[13px] font-semibold text-[#c4c4d8] leading-snug">
+                                    {item.title}
+                                </p>
+                                <p className="text-xs text-white leading-relaxed mt-0.5">
+                                    {item.description}
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
                 </div>
             </div>
 
