@@ -8,6 +8,7 @@ import {
     FaExclamationCircle
 } from 'react-icons/fa';
 import AuthLayout from './AuthLayout';
+import SocialAuthButtons from '../components/SocialAuthButtons';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { BASE_URL } from '../api/config';
@@ -113,6 +114,7 @@ const SignupPage = () => {
                 id: data.user.id,
                 email: data.user.email || normalizedEmail,
                 username: data.user.username || normalizedEmail.split('@')[0],
+                hasPassword: data.user.hasPassword ?? true,
                 createdAt: data.user.createdAt || null,
                 token: data.token
             };
@@ -292,6 +294,8 @@ const SignupPage = () => {
                     <span>{isLoading ? 'Creating account...' : 'Create account'}</span>
                 </button>
             </form>
+
+            <SocialAuthButtons disabled={isLoading} onError={setError} />
 
             <div className="mt-6 pt-4 border-t border-[#2d2d42] text-center text-[13px] text-[#9e9eb3]">
                 Already have an account?{' '}

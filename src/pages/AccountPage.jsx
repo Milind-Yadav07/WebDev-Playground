@@ -107,6 +107,7 @@ const AccountPage = () => {
                     updateUser({
                         username: data.username || user.username,
                         email: data.email || user.email,
+                        hasPassword: typeof data.hasPassword === 'boolean' ? data.hasPassword : user.hasPassword,
                         createdAt: data.createdAt || user.createdAt
                     });
                 }
@@ -195,11 +196,13 @@ const AccountPage = () => {
         }
     };
 
+    const hasPassword = user?.hasPassword !== false;
+
     const handlePasswordSubmit = async (e) => {
         e.preventDefault();
         if (!user?.token) return;
 
-        if (!currentPassword || !newPassword || !confirmPassword) {
+        if ((hasPassword && !currentPassword) || !newPassword || !confirmPassword) {
             setPasswordError('Please fill in all password fields.');
             return;
         }
@@ -219,7 +222,7 @@ const AccountPage = () => {
             setPasswordError('New passwords do not match.');
             return;
         }
-        if (currentPassword === newPassword) {
+        if (hasPassword && currentPassword === newPassword) {
             setPasswordError('New password must be different from your current password.');
             return;
         }
@@ -228,13 +231,17 @@ const AccountPage = () => {
         setPasswordError('');
 
         try {
+            const payload = hasPassword
+                ? { currentPassword, newPassword }
+                : { newPassword };
+
             const res = await fetch(`${BASE_URL}/api/auth/password`, {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${user.token}`
                 },
-                body: JSON.stringify({ currentPassword, newPassword })
+                body: JSON.stringify(payload)
             });
 
             if (res.status === 403) {
@@ -255,7 +262,10 @@ const AccountPage = () => {
             setCurrentPassword('');
             setNewPassword('');
             setConfirmPassword('');
-            addToast('Password updated successfully!', 'success');
+            if (!hasPassword) {
+                updateUser({ hasPassword: true });
+            }
+            addToast(hasPassword ? 'Password updated successfully!' : 'Password set successfully!', 'success');
         } catch (err) {
             if (err instanceof TypeError) {
                 setPasswordError('Unable to reach server. Please check your connection and try again.');
@@ -452,12 +462,16 @@ const AccountPage = () => {
                                 </form>
                             </section>
 
-                            {/* Security / Change Password Form */}
+                            {/* Security / Change or Set Password Form */}
                             <section className="bg-[#1e1e2e] border border-[#32324a] rounded-2xl p-5 sm:p-6">
                                 <div className="mb-4">
-                                    <h3 className="text-base font-semibold text-white">Change Password</h3>
+                                    <h3 className="text-base font-semibold text-white">
+                                        {hasPassword ? 'Change Password' : 'Set Password'}
+                                    </h3>
                                     <p className="text-xs text-[#9e9eb3] mt-0.5">
-                                        Use a strong password with at least 6 characters to keep your account secure.
+                                        {hasPassword
+                                            ? 'Use a strong password with at least 6 characters to keep your account secure.'
+                                            : 'Add a password so you can also sign in using your email address.'}
                                     </p>
                                 </div>
 
@@ -471,36 +485,38 @@ const AccountPage = () => {
                                 )}
 
                                 <form onSubmit={handlePasswordSubmit} className="space-y-4">
-                                    <div>
-                                        <label
-                                            htmlFor="account-current-password"
-                                            className="block text-xs font-medium text-[#d4d4e6] mb-1.5"
-                                        >
-                                            Current Password
-                                        </label>
-                                        <div className="flex items-center rounded-lg bg-[#222233] border border-[#34344a] focus-within:border-[#A100FF] focus-within:ring-2 focus-within:ring-[#A100FF]/25 transition">
-                                            <input
-                                                id="account-current-password"
-                                                type={showCurrentPassword ? 'text' : 'password'}
-                                                autoComplete="current-password"
-                                                maxLength={72}
-                                                value={currentPassword}
-                                                onChange={(e) => setCurrentPassword(e.target.value)}
-                                                disabled={isSavingPassword}
-                                                placeholder="Enter current password"
-                                                className="flex-1 px-3.5 py-2.5 bg-transparent border-0 outline-none text-sm text-white placeholder:text-[#767690]"
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowCurrentPassword((prev) => !prev)}
-                                                disabled={isSavingPassword}
-                                                aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
-                                                className="px-3 text-[#9e9eb3] hover:text-white text-xs transition cursor-pointer shrink-0"
+                                    {hasPassword && (
+                                        <div>
+                                            <label
+                                                htmlFor="account-current-password"
+                                                className="block text-xs font-medium text-[#d4d4e6] mb-1.5"
                                             >
-                                                {showCurrentPassword ? <FaEyeSlash /> : <FaEye />}
-                                            </button>
+                                                Current Password
+                                            </label>
+                                            <div className="flex items-center rounded-lg bg-[#222233] border border-[#34344a] focus-within:border-[#A100FF] focus-within:ring-2 focus-within:ring-[#A100FF]/25 transition">
+                                                <input
+                                                    id="account-current-password"
+                                                    type={showCurrentPassword ? 'text' : 'password'}
+                                                    autoComplete="current-password"
+                                                    maxLength={72}
+                                                    value={currentPassword}
+                                                    onChange={(e) => setCurrentPassword(e.target.value)}
+                                                    disabled={isSavingPassword}
+                                                    placeholder="Enter current password"
+                                                    className="flex-1 px-3.5 py-2.5 bg-transparent border-0 outline-none text-sm text-white placeholder:text-[#767690]"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowCurrentPassword((prev) => !prev)}
+                                                    disabled={isSavingPassword}
+                                                    aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
+                                                    className="px-3 text-[#9e9eb3] hover:text-white text-xs transition cursor-pointer shrink-0"
+                                                >
+                                                    {showCurrentPassword ? <FaEyeSlash /> : <FaEye />}
+                                                </button>
+                                            </div>
                                         </div>
-                                    </div>
+                                    )}
 
                                     <div className="space-y-4">
                                         <div>
@@ -608,11 +624,20 @@ const AccountPage = () => {
                                     <div className="flex justify-end pt-1">
                                         <button
                                             type="submit"
-                                            disabled={isSavingPassword || !currentPassword || !newPassword || !confirmPassword}
+                                            disabled={
+                                                isSavingPassword ||
+                                                (hasPassword && !currentPassword) ||
+                                                !newPassword ||
+                                                !confirmPassword
+                                            }
                                             className="px-4 py-2 rounded-lg bg-[#A100FF] hover:bg-[#7500C0] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-2 shadow-[0_0_12px_rgba(161,0,255,0.3)] transition cursor-pointer"
                                         >
                                             {isSavingPassword && <FaSpinner className="animate-spin" />}
-                                            <span>{isSavingPassword ? 'Updating...' : 'Update password'}</span>
+                                            <span>
+                                                {isSavingPassword
+                                                    ? (hasPassword ? 'Updating...' : 'Saving...')
+                                                    : (hasPassword ? 'Update password' : 'Set password')}
+                                            </span>
                                         </button>
                                     </div>
                                 </form>

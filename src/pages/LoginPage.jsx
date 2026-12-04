@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { FaSpinner, FaEye, FaEyeSlash } from 'react-icons/fa';
 import AuthLayout from './AuthLayout';
+import SocialAuthButtons from '../components/SocialAuthButtons';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { BASE_URL } from '../api/config';
@@ -13,12 +14,21 @@ const LoginPage = () => {
     const { user, setUser } = useAuth();
     const { addToast } = useToast();
     const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
 
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState('');
+    const [error, setError] = useState(() => searchParams.get('oauth_error') || '');
+
+    useEffect(() => {
+        if (searchParams.has('oauth_error')) {
+            const next = new URLSearchParams(searchParams);
+            next.delete('oauth_error');
+            setSearchParams(next, { replace: true });
+        }
+    }, [searchParams, setSearchParams]);
 
     if (user) {
         return <Navigate to="/" replace />;
@@ -73,6 +83,7 @@ const LoginPage = () => {
                 id: data.user.id,
                 email: data.user.email || normalizedEmail,
                 username: data.user.username || normalizedEmail.split('@')[0],
+                hasPassword: data.user.hasPassword ?? true,
                 createdAt: data.user.createdAt || null,
                 token: data.token
             };
@@ -160,6 +171,14 @@ const LoginPage = () => {
                             {showPassword ? <FaEyeSlash /> : <FaEye />}
                         </button>
                     </div>
+                    <div className="mt-1.5 flex justify-end">
+                        <Link
+                            to="/forgot-password"
+                            className="text-xs font-medium text-[#c86bff] hover:text-[#e2b0ff] hover:underline underline-offset-2 transition"
+                        >
+                            Forgot password?
+                        </Link>
+                    </div>
                 </div>
 
                 <button
@@ -171,6 +190,8 @@ const LoginPage = () => {
                     <span>{isLoading ? 'Signing in...' : 'Sign in'}</span>
                 </button>
             </form>
+
+            <SocialAuthButtons disabled={isLoading} onError={setError} />
 
             <div className="mt-6 pt-4 border-t border-[#2d2d42] text-center text-[13px] text-[#9e9eb3]">
                 New here?{' '}

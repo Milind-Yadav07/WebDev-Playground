@@ -66,6 +66,18 @@ export const registerRateLimiter = createRateLimiter({
 
 export const authRateLimiter = loginRateLimiter;
 
+export const forgotPasswordRateLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    message: 'Too many OTP requests. Please try again in 15 minutes.'
+});
+
+export const resetPasswordRateLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    message: 'Too many password reset attempts. Please try again in 15 minutes.'
+});
+
 export const compileRateLimiter = createRateLimiter({
     windowMs: 1 * 60 * 1000,
     max: 35,

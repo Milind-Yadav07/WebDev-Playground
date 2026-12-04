@@ -56,8 +56,11 @@ export async function connectDatabase() {
             );
         `);
 
-        // Seamlessly migrate existing username-based tables to email-based auth
+        // Seamlessly migrate existing username-based tables to email + OAuth auth
         await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(255);`);
+        await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id VARCHAR(255);`);
+        await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS github_id VARCHAR(255);`);
+        await query(`ALTER TABLE users ALTER COLUMN password DROP NOT NULL;`);
         await query(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_username_key;`);
         await query(`DROP INDEX IF EXISTS idx_users_username_lower;`);
         await query(`ALTER TABLE users ALTER COLUMN username TYPE VARCHAR(80);`);
@@ -65,6 +68,16 @@ export async function connectDatabase() {
             CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower
             ON users (LOWER(email))
             WHERE email IS NOT NULL;
+        `);
+        await query(`
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_id
+            ON users (google_id)
+            WHERE google_id IS NOT NULL;
+        `);
+        await query(`
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_users_github_id
+            ON users (github_id)
+            WHERE github_id IS NOT NULL;
         `);
 
         await query(`
@@ -87,6 +100,29 @@ export async function connectDatabase() {
 
         await query(`
             CREATE INDEX IF NOT EXISTS idx_snippets_user_id ON snippets(user_id);
+        `);
+
+        await query(`
+            CREATE TABLE IF NOT EXISTS password_reset_otps (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                email VARCHAR(255) NOT NULL,
+                otp_hash TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                expires_at TIMESTAMPTZ NOT NULL,
+                used_at TIMESTAMPTZ,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+        `);
+
+        await query(`
+            CREATE INDEX IF NOT EXISTS idx_password_reset_otps_user_id
+            ON password_reset_otps(user_id);
+        `);
+
+        await query(`
+            CREATE INDEX IF NOT EXISTS idx_password_reset_otps_email_lower
+            ON password_reset_otps(LOWER(email));
         `);
 
         console.log('PostgreSQL connected and relational schema verified');

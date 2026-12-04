@@ -68,6 +68,7 @@ export const AuthProvider = ({ children }) => {
                             id: data.id,
                             email: data.email || user.email,
                             username: data.username || user.username,
+                            hasPassword: typeof data.hasPassword === 'boolean' ? data.hasPassword : user.hasPassword,
                             createdAt: data.createdAt || user.createdAt
                         });
                     }
