@@ -7,7 +7,7 @@ const isEnvLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(envUrl);
 
 const rawBaseUrl = isLocalhost
     ? 'http://localhost:5000'
-    : (envUrl && !isEnvLocal ? envUrl : 'https://webdev-playground-ibov.onrender.com');
+    : (envUrl && !isEnvLocal ? envUrl : 'https://webdev-playground-bol3.onrender.com');
 
 export const BASE_URL = rawBaseUrl.replace(/\/+$/, '');
 
