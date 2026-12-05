@@ -12,7 +12,13 @@ export function getPool() {
         throw new Error('DATABASE_URL environment variable is not set.');
     }
 
-    const useSsl = !connectionString.includes('localhost') && !connectionString.includes('127.0.0.1');
+    const useSsl = process.env.DB_SSL === 'false'
+        ? false
+        : (
+            !connectionString.includes('localhost') &&
+            !connectionString.includes('127.0.0.1') &&
+            !connectionString.includes('@db:')
+        );
 
     pool = new Pool({
         connectionString,
